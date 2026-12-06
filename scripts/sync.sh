@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Write the files that are generated from others. Edit the sources, never these.
 #
-# - skills/<name>/shared/: copies of the files of shared/ that the skill names.
+# - skills/<name>/shared/: copies of the files of shared/ (.md and .sh) that the
+#   skill names.
 #   `npx skills add` installs each skill folder on its own, so a skill can't
 #   reach a folder outside itself.
 # - skills/<name>/agents/openai.yaml: Codex ignores disable-model-invocation,
@@ -15,16 +16,16 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 check=false
 [[ ${1:-} == --check ]] && check=true
 
-shared_names=$(cd "$root/shared" && ls -1 *.md)
+shared_names=$(cd "$root/shared" && ls -1 | grep -E '\.(md|sh)$')
 
-is_shared() { grep -qxF "$1" <<<"$shared_names"; }
+is_shared() { grep -qxF -- "$1" <<<"$shared_names"; }
 
-# Shared files a skill's own files name as `shared/<file>.md`, plus the shared
+# Shared files a skill's own files name as `shared/<file>.md` (or .sh), plus the shared
 # files those name by bare file name, until nothing new turns up.
 deps_of() {
   local dir=$1 queue name ref
   local -a seen=()
-  queue=$(grep -rhoE 'shared/[a-z0-9-]+\.md' "$dir" --exclude-dir=shared 2>/dev/null |
+  queue=$(grep -rhoE 'shared/[a-z0-9-]+\.(md|sh)' "$dir" --exclude-dir=shared 2>/dev/null |
     sed 's#^shared/##' | sort -u || true)
   while [[ -n $queue ]]; do
     name=${queue%%$'\n'*}
@@ -32,7 +33,7 @@ deps_of() {
     is_shared "$name" || { echo "error: $dir names shared/$name, which does not exist" >&2; exit 1; }
     [[ " ${seen[*]-} " == *" $name "* ]] && continue
     seen+=("$name")
-    for ref in $(grep -oE '[a-z0-9-]+\.md' "$root/shared/$name" | sort -u); do
+    for ref in $(grep -oE '[a-z0-9-]+\.(md|sh)' "$root/shared/$name" | sort -u); do
       is_shared "$ref" && queue+=$'\n'"$ref"
     done
     queue=${queue#$'\n'}

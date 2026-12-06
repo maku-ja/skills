@@ -71,7 +71,7 @@
 
 ## Figma の読み方
 
-`../shared/figma-mcp.md` に従う。このスキルでの決まりは次のとおり。
+`figma-mcp.md` に従う。このスキルでの決まりは次のとおり。
 
 - `{figma-dir}` は `{run-directory}/figma/` とする。Implementer と Verifier が共有する
 - `get_design_context` の参照コードは、プロジェクトのスタックに書き換え、プロジェクトのコンポーネントを再利用する

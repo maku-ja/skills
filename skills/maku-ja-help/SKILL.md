@@ -34,6 +34,7 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 | スキル | 使う場面 |
 |---|---|
 | `spec-implement` | `spec/` を Manager Loop で一括実装する |
+| `spec-prototype` | `spec/` をプロトタイプとして速く実装する。後で `spec-implement` で本番品質に上げる |
 | `goal-implement` | 設計書なしに、要件とテンプレートから設計・実装・検証まで進める |
 | `spec-to-issues` | `spec/` を縦スライスの Issue に分けて起票する |
 | `issue-ship` | Issue 1 件を Ready for review の PR にする |
@@ -79,4 +80,5 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 
 - 新規開発: `/spec` → `/design-flow`、`/figma-design-flow`、`/figma-import` のどれか → `/spec-to-issues` → `/issue-triage` → `/issue-queue`
 - 一括で作り切る: `/spec` → `/spec-implement`
+- 先に動くものを見る: `/spec` → `/spec-prototype` → `/spec-implement`
 - 運用中の定期実行: `/review-dashboard`、`/spec-sync-dashboard`、`/manual-test-dashboard` を `/loop` や `/schedule` で回す

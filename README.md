@@ -59,7 +59,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 
 - スキル間で共有する原則と手順は `shared/` に置く。各スキルの `shared/` はそのコピーで、`scripts/sync.sh` が書く。直すのは `shared/` のほうだけ
 - `disable-model-invocation: true` のスキルには、Codex 向けに `agents/openai.yaml` を `scripts/sync.sh` が書く
-- SKILL.md から共有ファイルを参照するときは、スキルのフォルダからの相対パス `shared/<file>.md` で書く。ほかのスキルは `../<name>/SKILL.md` で参照する
+- SKILL.md から共有ファイルを参照するときは、スキルのフォルダからの相対パス `shared/<file>.md`（スクリプトは `shared/<file>.sh`）で書く。ほかのスキルは `../<name>/SKILL.md` で参照する
 - 変更したら `scripts/sync.sh` を実行して結果もコミットする。CI は `scripts/sync.sh --check` で、コピーが古いと失敗する
 - `evals/` はスキルの評価に使った fixture と結果。スキルとしてはインストールされない
 

@@ -151,3 +151,17 @@ goal: {独立したフェーズ goal を設定する指示、または委譲文�
 Manager は Verifier の報告に全対象項目の反例と観測があるかを確かめる。high・mid の反例のある項目は Implementer に差し戻し、観測が足りない項目は Verifier に追加確認を依頼する。差し戻しには項目 ID、反例、観測結果を付ける。修正後の読み直しは、その反例を返した Verifier への継続依頼で行い、前回の反例と修正のコミットを渡して、増分と、直した反例が直ったかを読ませる。受け入れ済みで変更のない項目は読み直さない。
 
 既存の進捗記録が `spec/progress.md` など別形式で残っている場合は、Manager が受け入れ結果と検証根拠を照合し、固定 ID と現在の状態を `plan.md` に取り込む。受け入れが確認できない完了候補は `review` とする。元の記録は保持し、以後の状態更新は `plan.md` に集約する。
+
+`.spec-prototype/` の記録は、今回の依頼に対応する実行ディレクトリのものだけを取り込む。実行ディレクトリは `../shared/manager-loop-runtime.md` の「作業ディレクトリ」と同じ照合で選ぶ。固定 ID はそのまま使い、根拠は `phases/` と `reviews/integration.md` から読む。
+
+- `done` の項目のうち、`reviews/integration.md` に mid の反例が残るもの: `in_progress` にし、残る反例を添えて Implementer に差し戻す。修正後のフェーズの読みでは、読み手の最初の返答の後に、その反例が直ったかを同じ読み手に追加で聞く
+- それ以外の `done` の項目: `review` にし、フェーズの読みに回す
+- ループの上限（根拠の欠けによる差し戻し、high の反例の差し戻し、最後の確認）で `blocked` になった項目: `in_progress` にし、残る反例か欠けている根拠を添えて Implementer に差し戻す
+- それ以外の `blocked` の項目: 再開条件ごとそのまま取り込む
+- `in_progress` の項目: 同じ状態で取り込み、`reviews/integration.md` に high の反例があれば添えて Implementer に差し戻す
+- `pending`・`review` の項目: 同じ状態で取り込む
+- 効く項目の無い mid の反例: 設計要素に対応する項目が無いという反例として扱い、項目を足すか、範囲外である根拠を記録する
+
+`.spec-prototype/brief.md` に仮定として記録された残る反例は、今回の `brief.md` に移し、通常どおり範囲の読みを済ませる。その範囲に触れる項目は、範囲の読みの後でフェーズの読みに回す。`.spec-prototype/design.md` の設計判断のうち `spec/` に反映されていないものは、今回の `design.md` に移す。
+
+取り込んだら、取り込んだ実行ディレクトリの `status.json` の `terminal` が `null` なら `"blocked"` にし、その `plan.md` の再開条件に、取り込み先の `{run-directory}` を書く。

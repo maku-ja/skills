@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 `spec/` の設計を観測できる完成条件に変換し、実装・検証を一つのループで進める。要件と設計の正本は `spec/` とし、実装で確定した共有契約は Manager が `spec/` に反映する。
 
-本ワークフローでは `spec`・`spec-revise`・`goal-implement` を呼び出さず、この制約をすべてのサブエージェントへの委譲に引き継ぐ。設計の変更は Manager が `spec/` を直接更新する。
+本ワークフローでは `spec`・`spec-revise`・`spec-prototype`・`goal-implement` を呼び出さず、この制約をすべてのサブエージェントへの委譲に引き継ぐ。設計の変更は Manager が `spec/` を直接更新する。
 
 完成条件を先に固定し、やり方は担当に任せる。手順を細かく指示するより、完了とは何かを明確にする。
 
@@ -130,7 +130,7 @@ low の反例は受け入れの判定に数えず、`reviews/{id}.md` と最終�
 
 Manager はプロジェクトの指示と `spec/index.md` を入口に、依頼範囲に対応する要件・設計と検証手順を確認する。既存実装と実行・検証方法の調査は Implementer に委譲し、設計に対して再利用できる範囲と不足を報告させる。
 
-Manager は `shared/manager-loop-runtime.md` の「作業ディレクトリ」に従って今回の依頼に対応する作業ディレクトリを確定し、[進捗管理と委譲](references/manager-loop.md) を読む。同じ依頼の記録、`spec/progress.md`、関連 Issue があれば実装状態と照合し、コードと検証根拠の照合を Verifier に委譲して再開する。別依頼の記録は分離する。以降、`{run-directory}` は確定した作業ディレクトリを表す。
+Manager は `shared/manager-loop-runtime.md` の「作業ディレクトリ」に従って今回の依頼に対応する作業ディレクトリを確定し、[進捗管理と委譲](references/manager-loop.md) を読む。同じ依頼の記録、`spec/progress.md`、`.spec-prototype/` の記録、関連 Issue があれば実装状態と照合し、コードと検証根拠の照合を Verifier に委譲して再開する。別依頼の記録は分離する。以降、`{run-directory}` は確定した作業ディレクトリを表す。
 
 進捗の記載だけで完了と判断しない。ユーザーの変更を保持し、完了済みの作業は関連する変更や失敗がない限り繰り返さない。
 

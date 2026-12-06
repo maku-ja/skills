@@ -31,7 +31,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 | 区分 | スキル |
 |---|---|
 | 設計 | `spec`, `spec-domain`, `spec-revise`, `spec-manual-test`, `design-flow`, `figma-design-flow`, `figma-import` |
-| 実装 | `spec-implement`, `goal-implement`, `spec-to-issues`, `issue-ship` |
+| 実装 | `spec-implement`, `spec-prototype`, `goal-implement`, `spec-to-issues`, `issue-ship` |
 | Issue | `issue-triage`, `issue-investigate`, `issue-queue`, `issue-dashboard`, `merge-gate` |
 | レビュー | `pr-comment`, `pr-review` |
 | 監査・同期 | `implement-audit`, `architecture-audit`, `spec-sync`, `spec-sync-dashboard`, `review-dashboard`, `manual-test`, `manual-test-dashboard` |
@@ -45,6 +45,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 | スキル | 一緒に入れる |
 |---|---|
 | `spec`, `spec-domain`, `spec-revise`, `spec-implement` | `spec`, `spec-domain`, `spec-manual-test`, `implement-audit` |
+| `spec-prototype` | `spec-implement`, `spec`, `spec-domain`, `spec-manual-test`, `implement-audit` |
 | `spec-to-issues` | `spec`, `spec-domain`, `spec-manual-test`, `implement-audit`, `issue-dashboard` |
 | `design-flow`, `figma-design-flow`, `figma-import` | `design-flow`, `figma-design-flow`, `figma-import`, `spec`, `spec-domain`, `spec-implement`, `spec-manual-test`, `implement-audit` |
 | `issue-queue` | `issue-ship`, `issue-triage`, `merge-gate` |

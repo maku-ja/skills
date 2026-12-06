@@ -54,4 +54,4 @@ done
 
 ## 終端
 
-`terminal` が `"done"`、`"done-pending-external"`、`"blocked"` のいずれかになったら hook もループも終了する。Manager は SKILL.md の完了条件を満たした時点でだけ `terminal` を設定する。
+`terminal` が `"done"`、`"done-pending-external"`、`"blocked"` のいずれかになったら hook もループも終了する。Manager は SKILL.md の「5. 統合検証して完了する」の終わり方のどれかに当たった時点でだけ `terminal` を設定する。

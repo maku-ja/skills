@@ -1,8 +1,9 @@
 {
   "name": "maku-ja",
-  "version": "0.1.0",
   "description": "spec 駆動で設計から Issue・PR・監査までを回すエージェントスキル群",
-  "author": { "name": "tuanemuy" },
+  "author": {
+    "name": "tuanemuy"
+  },
   "repository": "https://github.com/maku-ja/skills",
   "license": "MIT"
 }

@@ -10,12 +10,17 @@ spec 駆動で、設計から Issue・PR・監査までを回すエージェン�
 npx skills add maku-ja/skills
 ```
 
-Claude Code では plugin としても入れられる。コマンドには `/maku-ja:spec` のように plugin 名が付く。
+Claude では plugin としても入れられる。コマンドには `/maku-ja:spec` のように plugin 名が付く。plugin.json に `version` を書かないので、push したコミットごとに更新が届く。
+
+- claude.ai の [Plugins](https://claude.ai/customize/plugins) で marketplace に `maku-ja/skills` を追加して有効にすると、ターミナルの Claude Code とクラウドセッションの両方に届く
+- Claude Code だけで入れるなら次を実行する
 
 ```bash
 /plugin marketplace add maku-ja/skills
 /plugin install maku-ja@maku-ja
 ```
+
+スキルを直しながら試すときは、`claude --plugin-dir <このリポジトリ>` でそのセッションだけ手元の版を読み込む。
 
 どのスキルを使えばよいか迷ったら `maku-ja-help` に聞く。
 

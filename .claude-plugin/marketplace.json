@@ -1,0 +1,16 @@
+{
+  "name": "maku-ja",
+  "owner": {
+    "name": "tuanemuy"
+  },
+  "metadata": {
+    "description": "maku-ja のエージェントスキル"
+  },
+  "plugins": [
+    {
+      "name": "maku-ja",
+      "source": "./",
+      "description": "spec 駆動で設計から Issue・PR・監査までを回すエージェントスキル群"
+    }
+  ]
+}

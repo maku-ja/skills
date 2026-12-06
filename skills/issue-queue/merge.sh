@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Merge one PR only if every mechanical condition holds, then wait for the runs
+# started by the merge commit. Run inside the target repository.
+#
+# Usage: merge.sh <pr> <judged-head-sha> [--dry-run]
+# Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
+#        1 not merged; leave the PR to a human
+#        2 merged, but the post-merge runs did not pass; stop the queue
+#
+# Waits up to MERGE_TIMEOUT seconds per phase; run it in the background.
+
+poll=${MERGE_POLL:-20}
+timeout=${MERGE_TIMEOUT:-1800}
+appear=${MERGE_APPEAR:-180}
+
+refuse() { echo "NOT MERGED: $*"; exit 1; }
+broken() { echo "MERGED, CHECK FAILED: $*"; exit 2; }
+
+pr=${1:-}
+sha=${2:-}
+dry=${3:-}
+[[ "$pr" =~ ^[0-9]+$ ]] || refuse "PR number required"
+[[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "full 40-char head SHA required"
+[ -z "$dry" ] || [ "$dry" = --dry-run ] || refuse "unknown argument: $dry"
+
+repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod) || refuse "cannot read repository"
+name=$(jq -r .nameWithOwner <<<"$repo")
+base=$(jq -r .defaultBranchRef.name <<<"$repo")
+case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
+  MERGE) method=--merge ;;
+  SQUASH) method=--squash ;;
+  REBASE) method=--rebase ;;
+  *) refuse "unknown merge method" ;;
+esac
+
+git fetch -q origin "$base" "pull/$pr/head" || refuse "git fetch failed"
+config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || refuse "no .claude/auto-merge.json on $base"
+jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
+  and ((.humanPaths // []) | type == "array" and all(type == "string"))
+  and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
+  and ((.level // "standard") | . == "standard" or . == "strict")' <<<"$config" >/dev/null 2>&1 \
+  || refuse "invalid .claude/auto-merge.json"
+
+# 1. Wait until every required check has appeared and nothing is pending.
+waited=0
+while :; do
+  # gh exits non-zero for pending or failed checks; the JSON is what counts.
+  checks=$(gh pr checks "$pr" --json name,bucket 2>/dev/null)
+  jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 || checks='[]'
+  bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
+  [ -z "$bad" ] || refuse "failed checks: $bad"
+  waiting=$(jq -r --argjson c "$config" '
+    ([$c.requiredChecks[] as $n | select(any(.[]; .name == $n and .bucket == "pass") | not) | $n]
+     + [.[] | select(.bucket == "pending") | .name]) | unique | join(", ")' <<<"$checks")
+  [ -n "$waiting" ] || break
+  [ "$waited" -lt "$timeout" ] || refuse "checks not passed in time: $waiting"
+  sleep "$poll"
+  waited=$((waited + poll))
+done
+
+# 2. Read the PR state after the wait, immediately before merging.
+for _ in 1 2 3 4 5 6; do
+  view=$(gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences) \
+    || refuse "cannot read PR"
+  [ "$(jq -r .mergeable <<<"$view")" = UNKNOWN ] || break
+  sleep "$poll"
+done
+[ "$(jq -r .state <<<"$view")" = OPEN ] || refuse "PR is not open"
+[ "$(jq -r .isDraft <<<"$view")" = false ] || refuse "PR is a draft"
+[ "$(jq -r .isCrossRepository <<<"$view")" = false ] || refuse "PR comes from a fork"
+[ "$(jq -r .baseRefName <<<"$view")" = "$base" ] || refuse "base is not $base"
+[ "$(jq -r .headRefOid <<<"$view")" = "$sha" ] || refuse "head changed since it was judged"
+[ "$(jq -r .mergeable <<<"$view")" = MERGEABLE ] || refuse "not mergeable: $(jq -r .mergeable <<<"$view")"
+[ "$(jq -r .reviewDecision <<<"$view")" != CHANGES_REQUESTED ] || refuse "changes requested"
+
+issues=$(jq -r '.closingIssuesReferences[].number' <<<"$view")
+[ -n "$issues" ] || refuse "PR closes no issue"
+for n in $issues; do
+  labels=$(gh issue view "$n" --json labels --jq '.labels[].name') || refuse "cannot read issue #$n"
+  ! grep -qx ship:needs-human <<<"$labels" || refuse "issue #$n has ship:needs-human"
+done
+
+threads=$(gh api graphql -F owner="${name%/*}" -F repo="${name#*/}" -F pr="$pr" -f query='
+  query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
+    reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' \
+  --jq '.data.repository.pullRequest.reviewThreads | (.pageInfo.hasNextPage or any(.nodes[]; .isResolved | not))') \
+  || refuse "cannot read review threads"
+[ "$threads" = false ] || refuse "unresolved review threads"
+
+git fetch -q origin "$base" || refuse "git fetch failed"
+behind=$(git rev-list --count "$sha..origin/$base") || refuse "cannot compare with $base"
+[ "$behind" = 0 ] || refuse "head is $behind commits behind $base"
+
+# 3. Size and paths. --no-renames keeps the old path of a moved file.
+# Every pathspec is anchored with "top" so a run from a subdirectory sees the whole diff.
+range="origin/$base...$sha"
+changed=$(git diff --no-renames --name-only "$range") || refuse "cannot read the diff"
+[ -n "$changed" ] || refuse "empty diff"
+
+# .thread/ holds work logs: no binary or size check on them.
+own=(':(top)' ':(top,exclude).thread')
+numstat=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+binary=$(awk -F'\t' '$1 == "-" {print $3}' <<<"$numstat")
+[ -z "$binary" ] || refuse "binary files changed: $(tr '\n' ' ' <<<"$binary")"
+
+# Tests and Markdown do not count toward the size limit.
+for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
+  own+=(":(top,exclude,glob)$p")
+done
+counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
+max=$(jq -r '.maxLines // 1000' <<<"$config")
+[ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+
+# Agent instructions, hooks, review and merge rules, and dependencies always need a human.
+# icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
+specs=()
+for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \
+  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json' \
+  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**' \
+  '**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml' \
+  '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb'; do
+  specs+=(":(top,glob,icase)$p")
+done
+while IFS= read -r p; do
+  [ -z "$p" ] || specs+=(":(top,glob)$p")
+done < <(jq -r '.humanPaths // [] | .[]' <<<"$config")
+hit=$(git diff --no-renames --name-only "$range" -- "${specs[@]}") || refuse "cannot read the diff"
+[ -z "$hit" ] || refuse "human-only paths changed: $(tr '\n' ' ' <<<"$hit")"
+
+if [ "$dry" = --dry-run ]; then
+  echo "OK (dry-run): would merge #$pr with $method"
+  exit 0
+fi
+
+# 4. Merge exactly the judged commit.
+if ! gh pr merge "$pr" "$method" --match-head-commit "$sha"; then
+  state=$(gh pr view "$pr" --json state --jq .state) || broken "merge result unknown"
+  [ "$state" = MERGED ] || refuse "gh pr merge failed"
+fi
+
+# 5. Wait for the push runs of the merge commit (manual and scheduled runs are not ours).
+msha=
+for _ in 1 2 3 4 5 6; do
+  msha=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // empty') && [ -n "$msha" ] && break
+  sleep "$poll"
+done
+[ -n "$msha" ] || broken "merge commit not found"
+
+waited=0
+while :; do
+  runs=$(gh run list --commit "$msha" --event push --limit 100 --json status,conclusion,workflowName) || broken "cannot list runs"
+  count=$(jq length <<<"$runs") || broken "cannot read runs"
+  if [ "$count" -eq 0 ]; then
+    if [ "$waited" -ge "$appear" ]; then
+      echo "MERGED: $msha (no post-merge runs)"
+      exit 0
+    fi
+  elif [ "$(jq '[.[] | select(.status != "completed")] | length' <<<"$runs")" -eq 0 ]; then
+    bad=$(jq -r '[.[] | select(.conclusion | IN("success", "skipped", "neutral") | not)
+      | "\(.workflowName)=\(.conclusion)"] | join(", ")' <<<"$runs")
+    [ -z "$bad" ] || broken "$msha: $bad"
+    echo "MERGED: $msha ($count runs passed)"
+    exit 0
+  fi
+  [ "$waited" -lt "$timeout" ] || broken "$msha: runs did not finish in time"
+  sleep "$poll"
+  waited=$((waited + poll))
+done

@@ -30,7 +30,7 @@
 
 ## 検証根拠
 
-記録の形と受け渡しは `../shared/manager-loop-runtime.md` の「検証根拠」に従う。足りないテストは反例として報告し、Implementer がプロジェクトのテストに足す。
+記録の形と受け渡しは `../shared/manager-loop-runtime.md` の「検証根拠」に従う。足りないテストは不具合として報告し、Implementer がプロジェクトのテストに足す。
 
 ## フェーズの定義
 

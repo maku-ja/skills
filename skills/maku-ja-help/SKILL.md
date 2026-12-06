@@ -28,8 +28,6 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 | `design-flow` | `spec/` を元に UI デザインを複数案から HTML で作る |
 | `figma-design-flow` | 複製した Figma のデザインシステムで、`spec/` の全画面を Figma 上にデザインする |
 | `figma-import` | Figma のデザインからトークンと画面の対応表を取り込む |
-| `web-spec-explorer` | 既存の Web サービスを触って、重要箇所の仕様を書き出す |
-| `web-spec-crawler` | 既存の Web サービスの全ページ・全操作を網羅して書き出す |
 
 ### 実装する
 

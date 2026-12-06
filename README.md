@@ -30,7 +30,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 
 | 区分 | スキル |
 |---|---|
-| 設計 | `spec`, `spec-domain`, `spec-revise`, `spec-manual-test`, `design-flow`, `figma-design-flow`, `figma-import`, `web-spec-explorer`, `web-spec-crawler` |
+| 設計 | `spec`, `spec-domain`, `spec-revise`, `spec-manual-test`, `design-flow`, `figma-design-flow`, `figma-import` |
 | 実装 | `spec-implement`, `goal-implement`, `spec-to-issues`, `issue-ship` |
 | Issue | `issue-triage`, `issue-investigate`, `issue-queue`, `issue-dashboard`, `merge-gate` |
 | レビュー | `pr-comment`, `pr-review` |
@@ -53,7 +53,6 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 | `spec-sync` | `implement-audit` |
 | `spec-sync-dashboard` | `spec-sync`, `implement-audit` |
 | `manual-test-dashboard` | `manual-test` |
-| `web-spec-crawler` | `web-spec-explorer`, `implement-audit` |
 | `maku-ja-help` | 案内してほしいスキル |
 
 ## 開発

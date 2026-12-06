@@ -47,8 +47,8 @@ Manager は Claude Code で開始するたびに、利用するプロジェク�
 Stop hook を使わない場合は、シェルから再開を繰り返す。各回は新しいセッションとして `plan.md` から再開する。
 
 ```bash
-status="$(cat .{skill}/current 2>/dev/null || echo .{skill})/status.json"
-until [ "$(jq -r '.terminal' "$status" 2>/dev/null)" != "null" ]; do
+status() { echo "$(cat .{skill}/current 2>/dev/null || echo .{skill})/status.json"; }
+until [ "$(jq -r '.terminal' "$(status)" 2>/dev/null)" != "null" ]; do
   claude -p '/{skill} を再開する' --max-turns 200
 done
 ```

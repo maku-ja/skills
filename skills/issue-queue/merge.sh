@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Merge one PR only if every mechanical condition holds, then wait for the runs
 # started by the merge commit. Run inside the target repository.
+# The base's .claude/auto-merge.json decides the level; yolo drops the size limit
+# and the dependency paths.
 #
 # Usage: merge.sh <pr> <judged-head-sha> [--dry-run]
 # Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
@@ -38,8 +40,9 @@ config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || refuse 
 jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
   and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
-  and ((.level // "standard") | . == "standard" or . == "strict")' <<<"$config" >/dev/null 2>&1 \
+  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1 \
   || refuse "invalid .claude/auto-merge.json"
+level=$(jq -r '.level // "standard"' <<<"$config")
 
 # 1. Wait until every required check has appeared and nothing is pending.
 waited=0
@@ -103,23 +106,30 @@ numstat=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "ca
 binary=$(awk -F'\t' '$1 == "-" {print $3}' <<<"$numstat")
 [ -z "$binary" ] || refuse "binary files changed: $(tr '\n' ' ' <<<"$binary")"
 
-# Tests and Markdown do not count toward the size limit.
-for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
-  own+=(":(top,exclude,glob)$p")
-done
-counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
-lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
-max=$(jq -r '.maxLines // 1000' <<<"$config")
-[ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+# Tests and Markdown do not count toward the size limit. yolo has no size limit.
+if [ "$level" != yolo ]; then
+  for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
+    own+=(":(top,exclude,glob)$p")
+  done
+  counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+  lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
+  max=$(jq -r '.maxLines // 1000' <<<"$config")
+  [ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+fi
 
-# Agent instructions, hooks, review and merge rules, and dependencies always need a human.
+# Agent instructions, hooks, review and merge rules need a human at every level:
+# an auto-merged change to them could loosen the rules that let it merge.
+# Dependencies need a human except in yolo.
 # icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
+patterns=('**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md'
+  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json'
+  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**')
+if [ "$level" != yolo ]; then
+  patterns+=('**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml'
+    '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb')
+fi
 specs=()
-for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \
-  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json' \
-  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**' \
-  '**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml' \
-  '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb'; do
+for p in "${patterns[@]}"; do
   specs+=(":(top,glob,icase)$p")
 done
 while IFS= read -r p; do

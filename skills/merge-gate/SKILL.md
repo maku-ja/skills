@@ -12,7 +12,7 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 
 ## レベル
 
-どこまで `auto` にするかは、設定の `level` で選ぶ。省くと `standard`。`standard` と `strict` のほかの値は `strict` として扱う。
+どこまで `auto` にするかは、設定の `level` で選ぶ。省くと `standard`。`standard` と `strict` のほかの値（`yolo` を含む）は `strict` として扱う。
 
 - `standard`: 「人間に回す変更」のどれにも当たらなければ `auto`。新しい機能や画面の変更も含む
 - `strict`: 加えて、差分のすべての部分が「`strict` で通せる種類」のどれかに収まること。画面の表示が変わる変更は、不具合の修正でも `human`
@@ -73,6 +73,7 @@ base にこのファイルがあるリポジトリだけ自動マージする。
 ```
 
 - `requiredChecks` は必須で、PR のチェック名と一字一句そろえる
+- `level` は `standard`、`strict`、`yolo` のどれか。`yolo` では、issue-queue が merge-gate を使わずに、issue-ship が Ready にした PR をマージする。`merge.sh` は差分の上限と依存パッケージのパスを確かめない。必須チェック、競合、`humanPaths`、エージェントへの指示・CI・マージの決まりのパスは、ほかのレベルと同じく確かめる
 - `maxLines` は自動マージする差分の上限（追加と削除の行の合計。`.thread/`、テスト、Markdown は数えない）。省くと 1000
 
 ## 出力

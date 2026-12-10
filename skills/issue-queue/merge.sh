@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Merge one PR only if every mechanical condition holds, then wait for the runs
 # started by the merge commit. Run inside the target repository.
-# The base's .claude/auto-merge.json sets the level; yolo drops the size limit.
+# The base's .claude/auto-merge.json sets the level, and --yolo makes it yolo for
+# this call. yolo drops the size limit.
 #
-# Usage: merge.sh <pr> <judged-head-sha> [--dry-run]
+# Usage: merge.sh <pr> <judged-head-sha> [--yolo] [--dry-run]
 # Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
 #        1 not merged; leave the PR to a human
 #        2 merged, but the post-merge runs did not pass; stop the queue
@@ -19,10 +20,17 @@ broken() { echo "MERGED, CHECK FAILED: $*"; exit 2; }
 
 pr=${1:-}
 sha=${2:-}
-dry=${3:-}
 [[ "$pr" =~ ^[0-9]+$ ]] || refuse "PR number required"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "full 40-char head SHA required"
-[ -z "$dry" ] || [ "$dry" = --dry-run ] || refuse "unknown argument: $dry"
+dry=
+yolo=
+for arg in "${@:3}"; do
+  case $arg in
+    --dry-run) dry=$arg ;;
+    --yolo) yolo=1 ;;
+    *) refuse "unknown argument: $arg" ;;
+  esac
+done
 
 repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod) || refuse "cannot read repository"
 name=$(jq -r .nameWithOwner <<<"$repo")
@@ -42,6 +50,7 @@ jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string
   and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1 \
   || refuse "invalid .claude/auto-merge.json"
 level=$(jq -r '.level // "standard"' <<<"$config")
+[ -z "$yolo" ] || level=yolo
 
 # 1. Wait until every required check has appeared and nothing is pending.
 waited=0

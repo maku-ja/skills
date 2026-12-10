@@ -27,9 +27,9 @@ disable-model-invocation: true
 - マージは `merge.sh` だけで行う。`gh pr merge` を直接実行しない
 - `merge.sh` を実行するのは、次がそろうときだけ
   - issue-ship の完了報告が Ready for review で、未観測の AC と残存課題が無い
-  - 実装に関わっていない新しいサブエージェントの merge-gate が、その head を `auto` と判定した。`level` が `yolo` なら不要
+  - 実装に関わっていない新しいサブエージェントの merge-gate が、その head を `auto` と判定した。`level` が `yolo` なら merge-gate は実行しない
   - ユーザーがこの回でマージを止めていない
-- `merge.sh` が、base より遅れているか競合で断ったら、取り込み直させて merge-gate からやり直せる（`yolo` なら `merge.sh` から）。ほかの理由は直そうとせず、人間に残す
+- `merge.sh` が、base より遅れているか競合で断ったら、取り込み直させて merge-gate からやり直せる（`yolo` なら、取り込んだ後の完了報告にある SHA で `merge.sh` から）。ほかの理由は直そうとせず、人間に残す
 - `merge.sh` が終了コード 2 を返したら、着手とマージをやめてユーザーに知らせる。revert はしない
 - ユーザーの返事を待って全体を止めない。issue-ship が質問を返したら、事実の問いはリポジトリで確かめて答える。ユーザーが決めることは Issue に書き、`ship:needs-human` を付けて次に進む
 - issue-ship が PR を Draft で止めるか、PR を作らずに終えたら、`ship:needs-human` を付け、再開に必要なことをコメントする
@@ -60,9 +60,8 @@ disable-model-invocation: true
 ### マージ
 
 - `level` は `git show origin/{デフォルトブランチ}:.claude/auto-merge.json` で読む。値の意味は `../merge-gate/SKILL.md` にある
-- `yolo` では merge-gate を実行しない。issue-ship の完了報告を受けてから `gh pr view {PR} --json headRefOid` で head の SHA を読み、`merge.sh` に渡す
 - merge-gate は、`../merge-gate/SKILL.md` の絶対パスを渡して新しいサブエージェントに読ませる。結果は PR にコメントする
-- `merge.sh` はこのスキルのディレクトリにある。対象リポジトリの中で `merge.sh {PR} {merge-gate が返した SHA}` を実行する。`--dry-run` はマージせず条件だけを確かめる。CI とマージ後の実行を待つので、バックグラウンドで実行する。同時に 2 本は実行しない
+- `merge.sh` はこのスキルのディレクトリにある。対象リポジトリの中で `merge.sh {PR} {SHA}` を実行する。SHA は merge-gate が返したもの。`yolo` では issue-ship の完了報告にあるもの。`--dry-run` はマージせず条件だけを確かめる。CI とマージ後の実行を待つので、バックグラウンドで実行する。同時に 2 本は実行しない
 - 終了コードは、0 がマージ済み（マージコミットの push で起きた実行が成功か、実行なし）、1 がマージしていない、2 がマージ後の確認の失敗
 - `.claude/auto-merge.json` が base に無いリポジトリでは、`merge.sh` はマージしない
 

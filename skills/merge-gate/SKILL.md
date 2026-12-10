@@ -73,7 +73,7 @@ base にこのファイルがあるリポジトリだけ自動マージする。
 ```
 
 - `requiredChecks` は必須で、PR のチェック名と一字一句そろえる
-- `level` は `standard`、`strict`、`yolo` のどれか。`yolo` では、issue-queue が merge-gate を使わずに、issue-ship が Ready にした PR をマージする。`merge.sh` は差分の上限と依存パッケージのパスを確かめない。必須チェック、競合、`humanPaths`、エージェントへの指示・CI・マージの決まりのパスは、ほかのレベルと同じく確かめる
+- `level` は `standard`、`strict`、`yolo` のどれか。`yolo` では、issue-queue が merge-gate を使わずに、issue-ship が Ready にした PR をマージする。`merge.sh` は差分の上限を確かめず、ほかの条件は変わらない。差分を読む者がいないので、テストや lint の設定を緩める変更も、必須チェックが通ればマージされる
 - `maxLines` は自動マージする差分の上限（追加と削除の行の合計。`.thread/`、テスト、Markdown は数えない）。省くと 1000
 
 ## 出力

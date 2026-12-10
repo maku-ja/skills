@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Merge one PR only if every mechanical condition holds, then wait for the runs
 # started by the merge commit. Run inside the target repository.
-# The base's .claude/auto-merge.json decides the level; yolo drops the size limit
-# and the dependency paths.
+# The base's .claude/auto-merge.json sets the level; yolo drops the size limit.
 #
 # Usage: merge.sh <pr> <judged-head-sha> [--dry-run]
 # Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
@@ -117,19 +116,15 @@ if [ "$level" != yolo ]; then
   [ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
 fi
 
-# Agent instructions, hooks, review and merge rules need a human at every level:
-# an auto-merged change to them could loosen the rules that let it merge.
-# Dependencies need a human except in yolo.
+# Agent instructions, hooks, review and merge rules, and dependencies need a human at
+# every level: package.json scripts run the required checks, and installs run locally.
 # icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
-patterns=('**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md'
-  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json'
-  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**')
-if [ "$level" != yolo ]; then
-  patterns+=('**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml'
-    '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb')
-fi
 specs=()
-for p in "${patterns[@]}"; do
+for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \
+  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json' \
+  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**' \
+  '**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml' \
+  '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb'; do
   specs+=(":(top,glob,icase)$p")
 done
 while IFS= read -r p; do

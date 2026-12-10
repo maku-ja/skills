@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Merge one PR only if every mechanical condition holds, then wait for the runs
 # started by the merge commit. Run inside the target repository.
+# The base's .claude/auto-merge.json sets the level, and --yolo makes it yolo for
+# this call. yolo drops the size limit.
 #
-# Usage: merge.sh <pr> <judged-head-sha> [--dry-run]
+# Usage: merge.sh <pr> <judged-head-sha> [--yolo] [--dry-run]
 # Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
 #        1 not merged; leave the PR to a human
 #        2 merged, but the post-merge runs did not pass; stop the queue
@@ -18,10 +20,17 @@ broken() { echo "MERGED, CHECK FAILED: $*"; exit 2; }
 
 pr=${1:-}
 sha=${2:-}
-dry=${3:-}
 [[ "$pr" =~ ^[0-9]+$ ]] || refuse "PR number required"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "full 40-char head SHA required"
-[ -z "$dry" ] || [ "$dry" = --dry-run ] || refuse "unknown argument: $dry"
+dry=
+yolo=
+for arg in "${@:3}"; do
+  case $arg in
+    --dry-run) dry=$arg ;;
+    --yolo) yolo=1 ;;
+    *) refuse "unknown argument: $arg" ;;
+  esac
+done
 
 repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod) || refuse "cannot read repository"
 name=$(jq -r .nameWithOwner <<<"$repo")
@@ -38,8 +47,10 @@ config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || refuse 
 jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
   and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
-  and ((.level // "standard") | . == "standard" or . == "strict")' <<<"$config" >/dev/null 2>&1 \
+  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1 \
   || refuse "invalid .claude/auto-merge.json"
+level=$(jq -r '.level // "standard"' <<<"$config")
+[ -z "$yolo" ] || level=yolo
 
 # 1. Wait until every required check has appeared and nothing is pending.
 waited=0
@@ -103,16 +114,19 @@ numstat=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "ca
 binary=$(awk -F'\t' '$1 == "-" {print $3}' <<<"$numstat")
 [ -z "$binary" ] || refuse "binary files changed: $(tr '\n' ' ' <<<"$binary")"
 
-# Tests and Markdown do not count toward the size limit.
-for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
-  own+=(":(top,exclude,glob)$p")
-done
-counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
-lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
-max=$(jq -r '.maxLines // 1000' <<<"$config")
-[ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+# Tests and Markdown do not count toward the size limit. yolo has no size limit.
+if [ "$level" != yolo ]; then
+  for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
+    own+=(":(top,exclude,glob)$p")
+  done
+  counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+  lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
+  max=$(jq -r '.maxLines // 1000' <<<"$config")
+  [ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+fi
 
-# Agent instructions, hooks, review and merge rules, and dependencies always need a human.
+# Agent instructions, hooks, review and merge rules, and dependencies need a human at
+# every level: package.json scripts run the required checks, and installs run locally.
 # icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
 specs=()
 for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \

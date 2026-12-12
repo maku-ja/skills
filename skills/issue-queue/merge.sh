@@ -125,19 +125,20 @@ pr_view() {
 
 # The numbers of the issues the PR closes, from the view pr_view returned.
 closing_issues() {
+  if [ -z "$rest" ]; then
+    jq -r '.closingIssuesReferences[].number' <<<"$view"
+    return
+  fi
   local n kind err
   err=$(mktemp) || return
   for n in $(jq -r '.closingIssuesReferences[].number' <<<"$view"); do
-    if [ -n "$rest" ]; then
-      # Like closingIssuesReferences, skip pull requests and numbers with no issue
-      # (404 never existed, 410 deleted).
-      if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>"$err"); then
-        grep -qE '\(HTTP (404|410)\)' "$err" || { cat "$err" >&2; rm -f "$err"; return 1; }
-        continue
-      fi
-      [ "$kind" = issue ] || continue
+    # Like closingIssuesReferences, skip pull requests and numbers with no issue
+    # (404 never existed, 410 deleted).
+    if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>"$err"); then
+      grep -qE '\(HTTP (404|410)\)' "$err" || { cat "$err" >&2; rm -f "$err"; return 1; }
+      continue
     fi
-    echo "$n"
+    [ "$kind" = issue ] && echo "$n"
   done
   rm -f "$err"
 }

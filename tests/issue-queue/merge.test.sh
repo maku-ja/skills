@@ -70,7 +70,8 @@ run() {
   local fx=$1 script=$2
   shift 2
   rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs
-  out=$(cd "$work" && FX=$fx bash "$script" "$@" 2>"$fx/stderr")
+  # shellcheck disable=SC2086
+  out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
   calls=$(cat "$fx/calls.log" 2>/dev/null)
 }
@@ -243,6 +244,9 @@ t body-deleted-issue "rest" default '{"pr":{"body":"Fixes #98, closes #5"},"dele
 t body-noisy-issue-read "rest" default '{"pr":{"body":"Closes #6"},"noisy":[6],"issues":{"6":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 t body-pr-ref "rest" default '{"pr":{"body":"Closes #12"},"prs":[12]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-pr-and-issue "rest" default '{"pr":{"body":"Closes #12, closes #6"},"prs":[12],"issues":{"6":["ship:needs-human"],"12":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
+
+# The GraphQL mode works without a temporary directory, as it did before.
+case_env=TMPDIR=/nonexistent/tmp t no-tmpdir "gql" default '{}' "" 0 "$merged"
 
 # Dry run
 nomerge='pr merge|/merge( |$)'

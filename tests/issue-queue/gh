@@ -3,7 +3,10 @@
 
 Serves one scenario ($FX/scenario.json) the way GitHub would, in one of two modes:
 gql answers the gh porcelain and GraphQL; rest refuses them with HTTP 403 and answers
-REST calls through gh api only. Every call is appended to $FX/calls.log.
+REST calls through gh api only. Every call is appended to $FX/calls.log: as given in gql
+mode; in rest mode each gh api call as what it asks GitHub ("GET repos/o/r/pulls/7",
+"PUT repos/o/r/pulls/7/merge merge_method=merge sha=...", "GRAPHQL <query>"), so tests
+do not depend on how merge.sh spells the call.
 """
 import json
 import os
@@ -15,8 +18,11 @@ fx = os.environ["FX"]
 sc = json.load(open(os.path.join(fx, "scenario.json")))
 mode = sc["mode"]
 args = sys.argv[1:]
-with open(os.path.join(fx, "calls.log"), "a") as log:
-    log.write(" ".join(args) + "\n")
+
+
+def log(line):
+    with open(os.path.join(fx, "calls.log"), "a") as f:
+        f.write(line + "\n")
 
 
 def flag(name, value=None):
@@ -38,17 +44,28 @@ def opt(name):
     return args[args.index(name) + 1] if name in args else None
 
 
+jq_filter = None  # rest mode sets it from --jq / -q
+
+
+def run_jq(obj):
+    out = subprocess.run(["jq", "-rc", jq_filter], input=json.dumps(obj), text=True, capture_output=True)
+    if out.returncode:
+        sys.stderr.write(out.stderr)
+        sys.exit(1)
+    return out.stdout
+
+
 def emit(obj, code=0):
-    jq = opt("--jq")
-    if jq is None:
-        print(json.dumps(obj))
-    else:
-        out = subprocess.run(["jq", "-rc", jq], input=json.dumps(obj), text=True, capture_output=True)
-        if out.returncode:
-            sys.stderr.write(out.stderr)
-            sys.exit(1)
-        sys.stdout.write(out.stdout)
+    global jq_filter
+    if mode == "gql":
+        jq_filter = opt("--jq")
+    sys.stdout.write(json.dumps(obj) + "\n" if jq_filter is None else run_jq(obj))
     sys.exit(code)
+
+
+def answers_with(obj, alt):
+    """Whether the caller gets something from obj that it would not get from alt."""
+    return jq_filter is None or run_jq(obj) != run_jq(alt)
 
 
 def page(items):
@@ -99,6 +116,7 @@ def merge(method, sha):
 
 
 if mode == "gql":
+    log(" ".join(args))
     if args[:2] == ["repo", "view"]:
         fails("repo")
         emit({"nameWithOwner": "o/r", "defaultBranchRef": {"name": "main"},
@@ -139,18 +157,53 @@ if mode == "gql":
         emit(step("runs", sc["runs"]))
     fail("stub: unexpected call in gql mode: " + " ".join(args), 99)
 
-# rest mode
-if args[0] != "api" or "graphql" in args:
+# rest mode: what each gh api call asks GitHub for
+if args[0] != "api":
+    log(" ".join(args))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-path = next(a for a in args[1:] if a.startswith("repos/"))
-path, _, query = path.partition("?")
+with_value = {"-X": "method", "--method": "method", "-f": "field", "-F": "field", "--raw-field": "field",
+              "--field": "field", "-H": "header", "--header": "header", "--jq": "jq", "-q": "jq"}
+switches = {"--paginate"}
+method, endpoint, fields, i = None, None, [], 1
+while i < len(args):
+    a = args[i]
+    if a in with_value and i + 1 < len(args):
+        kind, v = with_value[a], args[i + 1]
+        if kind == "method":
+            method = v.upper()
+        elif kind == "field":
+            fields.append(v)
+        elif kind == "jq":
+            jq_filter = v
+        i += 2
+    elif a in switches:
+        i += 1
+    elif not a.startswith("-") and endpoint is None:
+        endpoint = a.lstrip("/")
+        i += 1
+    else:
+        log(" ".join(args))
+        fail("stub: unexpected gh api argument: " + a, 99)
+if endpoint == "graphql":
+    query = next((f.split("=", 1)[1] for f in fields if f.startswith("query=")), "")
+    log("GRAPHQL " + re.sub(r"\s+", "", query))
+    fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
+method = method or ("POST" if fields else "GET")
+path, _, query = (endpoint or "").partition("?")
+if method == "GET" and fields:
+    query = "&".join(filter(None, [query] + fields))
+    fields = []
+log(" ".join([method, path + ("?" + query if query else "")] + sorted(fields)))
+fields = dict(f.split("=", 1) for f in fields)
 m = re.fullmatch(r"repos/(?:o/r|%s)(/.*)?" % re.escape(full_name), path)
 if not m:
     fail("HTTP 404: Not Found", 1)
 rest = m.group(1) or ""
 if rest and full_name != "o/r" and path.startswith("repos/o/r/"):
     # GitHub redirects the old name; refuse it so tests see calls keep the API's name.
-    fail("stub: call uses the old repository name: " + path, 99)
+    fail("stub: unexpected call to the old repository name: " + path, 99)
+if method != "GET" and rest != "/pulls/%s/merge" % sc["number"]:
+    fail("stub: unexpected %s %s" % (method, path), 99)
 if rest == "":
     fails("repo")
     methods = sc["methods"]
@@ -171,13 +224,16 @@ if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
         runs += [dict(r, status="completed", conclusion="failure") for r in runs]
     emit({"check_runs": page(runs)})
 if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
+    flag("statuses-read", 1)
     fails("status")
     checks = json.loads(flag("checks-now"))
     emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    jq = opt("--jq") or ""
-    fails("state" if "merged" in jq else "head" if jq == ".head.sha" else "pr" if not jq else "")
-    mergeable = pr["mergeable"][-1] if opt("--jq") else step("mergeable", pr["mergeable"])
+    # When the read comes: "head" while checks are read (before any commit status is),
+    # "pr" after that until the merge request, "state" after the merge request.
+    phase = "state" if flag("merge-requested") else "pr" if flag("statuses-read") else "head"
+    fails(phase)
+    mergeable = step("mergeable", pr["mergeable"]) if phase == "pr" else pr["mergeable"][-1]
     st = state()
     emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
           "head": {"sha": pr["head"], "repo": None if pr["cross"] == "deleted" else
@@ -195,8 +251,6 @@ if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
     emit(raw if raw is not None else [{"isResolved": t} for t in sc["threads"]])
 if re.fullmatch(r"/issues/\d+", rest):
     fails("issue")
-    if "labels" in (opt("--jq") or "labels"):
-        fails("labels")  # any read that can return the labels
     n = rest.split("/")[-1]
     if int(n) in sc.get("missing", []):
         fail("gh: Not Found (HTTP 404)")
@@ -208,9 +262,11 @@ if re.fullmatch(r"/issues/\d+", rest):
     body = {"number": int(n), "labels": [{"name": l} for l in sc["issues"].get(n, [])]}
     if int(n) in sc.get("prs", []):
         body["pull_request"] = {"url": "x"}
+    if answers_with(body, dict(body, labels=[{"name": "other"}])):
+        fails("labels")  # any read that returns the labels
     emit(body)
-if rest == "/pulls/%s/merge" % sc["number"] and opt("-X") == "PUT":
-    fields = dict(a.split("=", 1) for a in args if "=" in a and not a.startswith("repos/"))
+if rest == "/pulls/%s/merge" % sc["number"] and method == "PUT":
+    flag("merge-requested", 1)
     if fields.get("sha") != pr["head"]:
         fail("HTTP 409: Head branch was modified")
     if fields.get("merge_method", "").upper() not in sc["methods"]:
@@ -226,4 +282,4 @@ if rest == "/actions/runs":
         runs = runs + [{"status": "completed", "conclusion": "failure", "workflowName": "nightly"}]
     emit({"workflow_runs": [{"status": r["status"], "conclusion": r["conclusion"], "name": r["workflowName"]}
                             for r in runs]})
-fail("stub: unexpected call in rest mode: " + " ".join(args), 99)
+fail("stub: unexpected call in rest mode: %s %s" % (method, path), 99)

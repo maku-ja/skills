@@ -69,7 +69,8 @@ scenario() {
 run() {
   local fx=$1 script=$2
   shift 2
-  rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs
+  rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs \
+    "$fx"/statuses-read "$fx"/merge-requested
   # shellcheck disable=SC2086 # case_env holds NAME=VALUE words for env, split on purpose
   out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
@@ -120,8 +121,8 @@ gql_only='repos/'
 
 # Merging and exit codes
 t merge "gql" default '{}' "" 0 "$merged" "pr merge 7 --merge --match-head-commit [0-9a-f]{40}" "$gql_only"
-t merge "rest" default '{}' "" 0 "$merged" "api -X PUT repos/o/r/pulls/7/merge "
-t rest-reads-only-rest "rest" default '{}' "" 0 "$merged" "^repo view [^"$'\n'"]*"$'\n'"api graphql -f query=\{viewer\{login\}\}"$'\n'"api repos/o/r"$'\n' \
+t merge "rest" default '{}' "" 0 "$merged" "(^|"$'\n'")PUT repos/o/r/pulls/7/merge "
+t rest-reads-only-rest "rest" default '{}' "" 0 "$merged" "^repo view [^"$'\n'"]*"$'\n'"GRAPHQL [^"$'\n'"]*"$'\n'"GET repos/o/r"$'\n' \
   "(^|"$'\n'")(repo|pr|issue|run) .*"$'\n'".*(^|"$'\n'")(repo|pr|issue|run) |(^|"$'\n'")(pr|issue|run) |reviewThreads"
 t no-post-merge-runs "$both" default '{"runs":[[]]}' "" 0 "^MERGED: $msha \(no post-merge runs\)$"
 t post-merge-run-fails "$both" default '{"runs":[[{"status":"completed","conclusion":"failure","workflowName":"ci"}]]}' "" 2 "^MERGED, CHECK FAILED: $msha: ci=failure$"
@@ -132,7 +133,7 @@ t merge-fails-but-merged "$both" default '{"merge":"fail-but-merged"}' "" 0 "$me
 
 # Repository and merge method
 t repo-unreadable "gql" default '{"fail":["repo"]}' "" 1 "^NOT MERGED: cannot read repository$" "graphql -f query=\{viewer" "$gql_only"
-t repo-unreadable "rest" default '{"fail":["repo"]}' "" 1 "^NOT MERGED: cannot read repository$" "api repos/o/r"
+t repo-unreadable "rest" default '{"fail":["repo"]}' "" 1 "^NOT MERGED: cannot read repository$" "(^|"$'\n'")GET repos/o/r("$'\n'"|$)"
 t method-squash "gql" default '{"default_method":"SQUASH","methods":["SQUASH"]}' "" 0 "$merged" "pr merge 7 --squash "
 t method-squash "rest" default '{"methods":["SQUASH"]}' "" 0 "$merged" "merge_method=squash([[:space:]]|$)"
 t method-rebase "rest" default '{"methods":["REBASE"]}' "--dry-run" 0 "with --rebase$"
@@ -202,7 +203,7 @@ t body-keywords "rest" default '{"pr":{"body":"Resolved: o/r#8, FIXES https://gi
 t body-url "rest" default '{"pr":{"body":"fix https://github.com/O/R/issues/9"},"issues":{"9":["ship:needs-human"]}}' "" 1 "issue #9 has ship:needs-human$"
 t body-other-repo "rest" default '{"pr":{"body":"Closes other/r#5 and fixes https://github.com/other/r/issues/6"}}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-not-keyword "rest" default '{"pr":{"body":"unclosed #5, prefix #6, Closes#7, closes #5x"}}' "" 1 "^NOT MERGED: PR closes no issue$"
-t body-every-verb "rest" default '{"pr":{"body":"close #11, closes #12, closed #13, fix #14, fixes #15, fixed #16, resolve #17, resolves #18, resolved #19"}}' "" 0 "$merged" "issues/11 .*issues/12 .*issues/13 .*issues/14 .*issues/15 .*issues/16 .*issues/17 .*issues/18 .*issues/19 "
+t body-every-verb "rest" default '{"pr":{"body":"close #11, closes #12, closed #13, fix #14, fixes #15, fixed #16, resolve #17, resolves #18, resolved #19"}}' "" 0 "$merged" "issues/11([[:space:]]|$).*issues/12([[:space:]]|$).*issues/13([[:space:]]|$).*issues/14([[:space:]]|$).*issues/15([[:space:]]|$).*issues/16([[:space:]]|$).*issues/17([[:space:]]|$).*issues/18([[:space:]]|$).*issues/19([[:space:]]|$)"
 t body-renamed-repo "rest" default '{"full_name":"new/r","pr":{"body":"Closes new/r#6, closes o/r#5"},"issues":{"6":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 t body-null "rest" default '{"pr":{"body":null}}' "" 1 "^NOT MERGED: PR closes no issue$"
 
@@ -257,7 +258,7 @@ t body-pr-and-issue "rest" default '{"pr":{"body":"Closes #12, closes #6"},"prs"
 case_env=TMPDIR=/nonexistent/tmp t no-tmpdir "$both" default '{"pr":{"closing":[5,6],"body":"Closes #5, fixes #6"},"missing":[6]}' "" 0 "$merged"
 
 # Dry run
-nomerge='pr merge|/merge( |$)'
+nomerge='pr merge|/merge([[:space:]]|$)'
 t dry-run "$both" default '{}' "--dry-run" 0 "^OK \(dry-run\): would merge #7 with --merge$" "" "$nomerge"
 t dry-run-yolo "$both" big '{}' "--yolo --dry-run" 0 "^OK \(dry-run\): would merge #7 with --merge$" "" "$nomerge"
 t dry-run-approved "$both" human '{}' "--approved --dry-run" 0 "^OK \(dry-run, approved\): would merge #7 with --merge$" "" "$nomerge"
@@ -273,7 +274,7 @@ origin_case() {
   git -C "$work" remote set-url origin "$url"
   mkdir -p "$fx" && scenario rest "$head" '{}' >"$fx/scenario.json"
   run "$fx" "$merge_sh" 7 "$head" --dry-run
-  if [[ "$out" =~ $want ]] && [[ "$want" == *"cannot"* || "$calls" =~ (^|$'\n')"api repos/o/r"($'\n'|$) ]]; then
+  if [[ "$out" =~ $want ]] && [[ "$want" == *"cannot"* || "$calls" =~ (^|$'\n')"GET repos/o/r"($'\n'|$) ]]; then
     pass=$((pass + 1))
   else
     failed=$((failed + 1))

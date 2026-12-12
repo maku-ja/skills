@@ -10,7 +10,7 @@ GitHub の GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ�
 
 ## 要求の項目と AC
 
-観測方法はすべてコマンド出力。AC19・AC21 は `grep` の出力、AC22 は `git diff` の出力、ほかはリポジトリの外に置いた検証用のハーネス（`gh` をスタブに差し替え、ローカルの bare リポジトリを origin にして merge.sh を実行する）の出力。ハーネスをリポジトリに置かない理由は「ユーザーの答え」。「両モード」の AC は GraphQL モードと REST モードの両方で同じ期待結果を確かめる。
+観測方法は、AC19・AC21 が `grep` の出力（コマンド出力）、AC22 が CI の実行結果（コマンド出力）、ほかは自動テスト `tests/issue-queue/merge.test.sh`（`gh` をスタブに差し替え、ローカルの bare リポジトリを origin にして merge.sh を実行する）。「両モード」の AC は GraphQL モードと REST モードの両方で同じ期待結果を確かめる。
 
 | 要求の項目（Issue の文） | AC |
 |---|---|
@@ -27,7 +27,7 @@ GitHub の GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ�
 | 11. レビュースレッドは `ccr/review_threads`、読めなければ断る | AC10 |
 | 12. マージする条件・確かめる順序・終了コードは変えない（対応方針） | AC3〜AC17, AC18, AC20 |
 | 13. この環境で issue-queue がマージできる（現象の裏返し） | AC1, AC21 |
-| 14. テストとそれを回す CI のステップはリポジトリに置かない（ユーザーの答え） | AC22 |
+| 14. merge.sh のテストをリポジトリに置き、CI で回す（ユーザーの答え） | AC22 |
 
 置き換え表の行と AC（表に無い `gh pr view --json state` は AC16 で `pulls/{n}` の `merged` に置き換える）: `gh repo view`→AC1・AC4、`viewerDefaultMergeMethod`→AC4、`gh pr checks`→AC5・AC6、`gh pr view`→AC7・AC8、`reviewDecision`→AC9、`closingIssuesReferences`→AC11、`gh issue view`→AC11、`reviewThreads`→AC10、`gh pr merge`→AC1・AC16、`mergeCommit`→AC1・AC17、`gh run list`→AC1・AC17。
 
@@ -69,11 +69,11 @@ AC:
 - AC15 両モード: `--dry-run` はマージを呼ばずに `OK (dry-run): would merge #{n} with --{方式}` と 0。`--yolo --dry-run` も同じ。`--approved --dry-run` は `OK (dry-run, approved): ...`。条件がそろわなければ 1
 - AC16 両モード: マージが失敗しマージ済みでなければ断る（1）、失敗を返したがマージ済みなら続ける、状態を読めなければ `merge result unknown`（2）
 - AC17 両モード: マージ後の push の実行が失敗・時間切れ・読めない・マージコミットが見つからないなら 2、実行中なら終わるまで待つ、実行が無ければ `MERGED: ... (no post-merge runs)` で 0
-- AC18 GraphQL モードの出力・終了コード・`gh` の呼び出しが、変更前の merge.sh と全シナリオで一致する。例外は `gh repo view` が失敗した回の GraphQL の問い合わせ 1 回（出力と終了コードは一致）（ハーネスを `BASELINE` に変更前の merge.sh を指定して実行して比べる）
+- AC18 GraphQL モードの出力・終了コード・`gh` の呼び出しが、変更前の merge.sh と全シナリオで一致する。例外は `gh repo view` が失敗した回の GraphQL の問い合わせ 1 回（出力と終了コードは一致）（テストを `BASELINE` に変更前の merge.sh を指定して実行して比べる）
 - AC19 `skills/issue-queue/SKILL.md` に、REST で動くときの違い（手でつないだ Issue を拾わない、許可されたマージ方式が複数だと断る、変更要求の決め方、クラウドセッション以外で GraphQL が断られるとレビュースレッドを確かめられず断る）と、REST に切り替わる条件が書かれている（観測: コマンド出力。`grep -n '切り替わるのは\|手でつないだ\|方式が 1 つ\|変更要求は\|ccr/review_threads' skills/issue-queue/SKILL.md` が 5 行を返す）
 - AC20 両モード: 複数の条件が破れているとき、merge.sh の確かめる順で最初のものを理由に断る（チェック → PR の状態 → 変更要求 → スレッド → 閉じる Issue → 遅れ → 差分）
 - AC21 `skills/merge-gate/SKILL.md` が、GraphQL と `gh pr` が断られる環境での head と base の取り方を示す（観測: コマンド出力。`grep -n 'head.sha' skills/merge-gate/SKILL.md` が環境の事実の行を返す）
-- AC22 差分（`git diff origin/main...HEAD --stat`）に、テストのファイルと CI・README の変更が無い（観測: コマンド出力）
+- AC22 `.github/workflows/check.yml` が `tests/issue-queue/merge.test.sh` を実行し、PR の CI でそのステップが通る（観測: コマンド出力。`gh pr checks` と、そのジョブのログの件数行）
 
 ## 画面の文言
 
@@ -81,9 +81,9 @@ UI なし。
 
 ## スコープ
 
-- 対象: `skills/issue-queue/merge.sh`、`skills/issue-queue/SKILL.md`、`skills/merge-gate/SKILL.md` の head と base の取り方 1 行
+- 対象: `skills/issue-queue/merge.sh`、`skills/issue-queue/SKILL.md`、`skills/merge-gate/SKILL.md` の head と base の取り方 1 行、テスト `tests/issue-queue/`（`merge.test.sh` と `gh` のスタブ）、それを回す `.github/workflows/check.yml` の 1 ステップ、README の開発の節に 1 行
 - 対象外: クラウドセッションの `ccr/review_threads` の実際の応答（この環境からは 404 で観測できない。試作がその環境で 11 本をマージした読み方を受け継ぐ）、試作の `--human-approved`（今の merge.sh には `--approved` が既にあり、閉じる Issue を確かめないので `Refs #N` の受け入れも要らない）、`pr-revise` の GraphQL 参照
 
 ## ユーザーの答え
 
-- 「スキルなのでテストはいらないかも」: merge.sh のテストとそれを回す CI のステップはリポジトリに置かない。AC はリポジトリの外のハーネスで確かめ、結果を `evidence.md` に残す
+- 「スキルなのでテストはいらないかも」の後、merge.sh はスクリプトなのでテストがあったほうがよいかを聞かれ、置くことを勧めた。答えは「OK」: merge.sh のテストを `tests/issue-queue/` に置き、CI で回す。文章だけのスキルにはテストを足さない

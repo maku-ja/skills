@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""Stub of gh for merge.test.sh.
+
+Serves one scenario ($FX/scenario.json) the way GitHub would, in one of two modes:
+gql answers the gh porcelain and GraphQL; rest refuses them with HTTP 403 and answers
+REST calls through gh api only. Every call is appended to $FX/calls.log.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+
+fx = os.environ["FX"]
+sc = json.load(open(os.path.join(fx, "scenario.json")))
+mode = sc["mode"]
+args = sys.argv[1:]
+with open(os.path.join(fx, "calls.log"), "a") as log:
+    log.write(" ".join(args) + "\n")
+
+
+def flag(name, value=None):
+    path = os.path.join(fx, name)
+    if value is None:
+        return open(path).read() if os.path.exists(path) else None
+    with open(path, "w") as f:
+        f.write(str(value))
+
+
+def step(key, items):
+    """The next item of a sequence; the last one repeats."""
+    i = int(flag(key) or 0)
+    flag(key, i + 1)
+    return items[min(i, len(items) - 1)]
+
+
+def opt(name):
+    return args[args.index(name) + 1] if name in args else None
+
+
+def emit(obj, code=0):
+    jq = opt("--jq")
+    if jq is None:
+        print(json.dumps(obj))
+    else:
+        out = subprocess.run(["jq", "-rc", jq], input=json.dumps(obj), text=True, capture_output=True)
+        if out.returncode:
+            sys.stderr.write(out.stderr)
+            sys.exit(1)
+        sys.stdout.write(out.stdout)
+    sys.exit(code)
+
+
+def page(items):
+    """Without --paginate only the first page comes back; "page_size" sets its length."""
+    return items if "--paginate" in args else items[:sc.get("page_size", 100)]
+
+
+def fail(msg, code=1):
+    sys.stderr.write(msg + "\n")
+    sys.exit(code)
+
+
+pr = sc["pr"]
+merged = flag("merged") is not None
+
+
+def state():
+    return "MERGED" if merged else pr["state"]
+
+
+def fails(what):
+    """Scenario keys like "fail": ["pr"] make that read fail."""
+    if what in sc.get("fail", []):
+        fail("HTTP 502: Bad Gateway")
+
+
+def gh_bucket(check):
+    # gh pr checks: a check run's state is its conclusion once completed, else its status.
+    if check["kind"] == "status":
+        s = check["state"].upper()
+    elif check["status"] == "completed":
+        s = check["conclusion"].upper()
+    else:
+        s = check["status"].upper()
+    table = {"SUCCESS": "pass", "SKIPPED": "skipping", "NEUTRAL": "skipping", "ERROR": "fail",
+             "FAILURE": "fail", "TIMED_OUT": "fail", "ACTION_REQUIRED": "fail", "CANCELLED": "cancel"}
+    return table.get(s, "pending")
+
+
+def merge(method, sha):
+    if sc["merge"] == "ok":
+        flag("merged", sha)
+        return True
+    if sc["merge"] == "fail-but-merged":
+        flag("merged", sha)
+    return False
+
+
+if mode == "gql":
+    if args[:2] == ["repo", "view"]:
+        fails("repo")
+        emit({"nameWithOwner": "o/r", "defaultBranchRef": {"name": "main"},
+              "viewerDefaultMergeMethod": sc["default_method"]})
+    if args[:2] == ["pr", "checks"]:
+        checks = step("checks", sc["checks"])
+        if not checks:
+            fail("no checks reported on the 'x' branch")
+        out = [{"name": c["name"], "bucket": gh_bucket(c)} for c in checks]
+        emit(out, 8 if any(c["bucket"] != "pass" for c in out) else 0)
+    if args[:2] == ["pr", "view"]:
+        fields = opt("--json")
+        if fields == "state":
+            fails("state")
+            emit({"state": state()})
+        if fields == "mergeCommit":
+            emit({"mergeCommit": {"oid": sc["msha"]} if merged and sc["msha"] else None})
+        fails("pr")
+        emit({"state": state(), "isDraft": pr["draft"], "isCrossRepository": pr["cross"],
+              "baseRefName": pr["base"], "headRefOid": pr["head"],
+              "mergeable": step("mergeable", pr["mergeable"]), "reviewDecision": pr["reviewDecision"],
+              "closingIssuesReferences": [{"number": n} for n in pr["closing"]]})
+    if args[:2] == ["api", "graphql"]:
+        if "viewer" in opt("-f"):
+            emit({"data": {"viewer": {"login": "me"}}})
+        threads = sc["threads"]
+        emit({"data": {"repository": {"pullRequest": {"reviewThreads": {
+            "nodes": [{"isResolved": t} for t in threads], "pageInfo": {"hasNextPage": False}}}}}})
+    if args[:2] == ["issue", "view"]:
+        fails("issue")
+        emit({"labels": [{"name": l} for l in sc["issues"].get(args[2], [])]})
+    if args[:2] == ["pr", "merge"]:
+        if not merge(args[3], opt("--match-head-commit")):
+            fail("merge failed")
+        sys.exit(0)
+    if args[:2] == ["run", "list"]:
+        fails("runs")
+        emit(step("runs", sc["runs"]))
+    fail("stub: unexpected call in gql mode: " + " ".join(args), 99)
+
+# rest mode
+if args[0] != "api" or "graphql" in args:
+    fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
+path = next(a for a in args[1:] if a.startswith("repos/"))
+path, _, query = path.partition("?")
+m = re.fullmatch(r"repos/o/r(/.*)?", path)
+if not m:
+    fail("HTTP 404: Not Found", 1)
+rest = m.group(1) or ""
+if rest == "":
+    fails("repo")
+    methods = sc["methods"]
+    emit({"default_branch": "main", "allow_merge_commit": "MERGE" in methods,
+          "allow_squash_merge": "SQUASH" in methods, "allow_rebase_merge": "REBASE" in methods})
+if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
+    checks = step("checks", sc["checks"])
+    if rest.split("/")[2] != pr["head"]:
+        # Another commit than the PR's head: its own checks, all passed.
+        checks = [{"kind": "run", "name": "test", "status": "completed", "conclusion": "success"}]
+    flag("checks-now", json.dumps(checks))
+    runs = [{"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
+            for c in checks if c["kind"] == "run"]
+    if "filter=latest" not in query:
+        # Without filter=latest, earlier runs of the same checks come back too.
+        runs += [dict(r, status="completed", conclusion="failure") for r in runs]
+    emit({"check_runs": page(runs)})
+if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
+    fails("status")
+    checks = json.loads(flag("checks-now"))
+    emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
+if rest == "/pulls/" + sc["number"]:
+    jq = opt("--jq") or ""
+    fails("state" if "merged" in jq else "head" if jq == ".head.sha" else "pr" if not jq else "")
+    mergeable = pr["mergeable"][-1] if opt("--jq") else step("mergeable", pr["mergeable"])
+    st = state()
+    emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
+          "head": {"sha": pr["head"], "repo": None if pr["cross"] == "deleted" else
+                   {"full_name": "fork/r" if pr["cross"] else "o/r"}},
+          "base": {"ref": pr["base"], "repo": {"full_name": "o/r"}},
+          "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[mergeable],
+          "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]})
+if rest == "/pulls/%s/reviews" % sc["number"]:
+    fails("reviews")
+    emit(page([{"user": {"login": r[0]}, "state": r[1]} for r in sc["reviews"]]))
+if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
+    raw = sc.get("rest_threads")
+    if raw == "fail":
+        fail("HTTP 404: Not Found")
+    emit(raw if raw is not None else [{"isResolved": t} for t in sc["threads"]])
+if re.fullmatch(r"/issues/\d+", rest):
+    fails("issue")
+    n = rest.split("/")[-1]
+    if int(n) in sc.get("missing", []):
+        fail("gh: Not Found (HTTP 404)")
+    if int(n) in sc.get("deleted", []):
+        fail("gh: This issue was deleted (HTTP 410)")
+    if int(n) in sc.get("noisy", []):
+        # Success with something on stderr: only stdout is the answer.
+        sys.stderr.write("* Request to https://api.github.com/repos/o/r/issues/%s\n" % n)
+    body = {"number": int(n), "labels": [{"name": l} for l in sc["issues"].get(n, [])]}
+    if int(n) in sc.get("prs", []):
+        body["pull_request"] = {"url": "x"}
+    emit(body)
+if rest == "/pulls/%s/merge" % sc["number"] and opt("-X") == "PUT":
+    fields = dict(a.split("=", 1) for a in args if "=" in a and not a.startswith("repos/"))
+    if fields.get("sha") != pr["head"]:
+        fail("HTTP 409: Head branch was modified")
+    if fields.get("merge_method", "").upper() not in sc["methods"]:
+        fail("HTTP 405: Merge method not allowed")
+    if not merge(fields["merge_method"], fields["sha"]):
+        fail("HTTP 405: merge failed")
+    emit({"merged": True, "sha": sc["msha"]})
+if rest == "/actions/runs":
+    fails("runs")
+    runs = step("runs", sc["runs"])
+    if "head_sha=" + sc["msha"] not in query or "event=push" not in query:
+        # Runs of other commits and events: not the ones the merge started.
+        runs = runs + [{"status": "completed", "conclusion": "failure", "workflowName": "nightly"}]
+    emit({"workflow_runs": [{"status": r["status"], "conclusion": r["conclusion"], "name": r["workflowName"]}
+                            for r in runs]})
+fail("stub: unexpected call in rest mode: " + " ".join(args), 99)

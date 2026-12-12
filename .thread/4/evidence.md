@@ -1,10 +1,10 @@
 # Issue #4 根拠
 
-AC19・AC21 は `grep`、AC22 は `git diff --stat` の出力で確かめ、ほかの AC はリポジトリの外に置いた検証用のハーネス（`merge.test.sh` と `gh` のスタブ。ユーザーの答えによりリポジトリには入れない）で確かめた。下の結果を出したハーネスの版は PR #7 のコメント（https://github.com/maku-ja/skills/pull/7#issuecomment-7643629439）にあり、取り出し方と実行方法もそこにある。ハーネスは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はハーネスのもの。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
+AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほかの AC はテスト `tests/issue-queue/merge.test.sh`（`gh` のスタブ `tests/issue-queue/gh`）で確かめた。テストは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はテストの `t` の第 1 引数。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
 
 ## AC と根拠
 
-| AC | 満たすコード・文書 | ハーネスのケース・コマンド出力 |
+| AC | 満たすコード・文書 | テストのケース・コマンド出力 |
 |---|---|---|
 | AC1 | REST モードへの切り替え、各読み手の REST 分岐、`merge_pr` | `merge` [rest], `rest-reads-only-rest` |
 | AC2 | 切り替え部の `sed` と owner/repo の検査 | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable` |
@@ -27,13 +27,13 @@ AC19・AC21 は `grep`、AC22 は `git diff --stat` の出力で確かめ、ほ�
 | AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | `grep` が 90〜94 行（切り替わる条件と 4 つの違い）を返した |
 | AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
 | AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | `grep` が 57 行を返した |
-| AC22 | — | `git diff origin/main...HEAD --stat` の出力が `.thread/4/`・`skills/issue-queue/`・`skills/merge-gate/` の 6 ファイルだけ |
+| AC22 | `.github/workflows/check.yml` のテストのステップ | PR の CI の結果（下の「自動検証」） |
 
 「両モード」の AC のケースは、上の表で [rest] などの注記が無いものは gql と rest の両方で同じ期待結果を確かめる。
 
 ## 変異
 
-変異を入れた merge.sh をハーネスに渡し、関係するケースが失敗することを確かめた。30 件すべて失敗。
+変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。30 件すべて失敗。
 
 - `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
 - commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
@@ -70,8 +70,8 @@ AC19・AC21 は `grep`、AC22 は `git diff --stat` の出力で確かめ、ほ�
 
 - `scripts/sync.sh --check`: 通過
 - `bash -n skills/issue-queue/merge.sh`: 通過
-- ハーネスの全件: 197 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
-- ハーネスを `BASELINE=<origin/main の merge.sh>` で実行: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
+- `tests/issue-queue/merge.test.sh`: 197 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
+- `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
 - shellcheck はこの環境に無く、実行していない
 
 ## 観測していないもの

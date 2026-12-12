@@ -11,3 +11,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: scripts/sync.sh --check
+      - run: tests/issue-queue/merge.test.sh

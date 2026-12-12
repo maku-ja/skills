@@ -64,11 +64,13 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 - merge.sh の手順 3（`issues=$(closing_issues) || refuse ...`）: `closing_issues` の失敗を `cannot read the issues the PR closes` にする。失敗するのは REST モードで Issue の読みが 404・410 以外で失敗したときだけ。確かめ方: `issue-unreadable` [rest]
 - merge.sh の stderr: REST モードで Issue の読みが 404・410 以外で失敗すると、gh の出力（エラーの応答本文と gh のメッセージ）を stderr に出してから断る。issue-queue の親は merge.sh の出力から断られた理由を読む。確かめ方: `issue-unreadable` [rest] が stderr に gh の `HTTP 502` があることを確かめる
 - `skills/issue-queue/SKILL.md` の承認の前の `--approved --dry-run`: `dry-run-approved` で両モードを確かめた
+- CI（`.github/workflows/check.yml`）: テストのステップを足した。ubuntu の runner で通る（上の「自動検証」）
 - `skills/merge-gate/SKILL.md`: merge.sh を呼ばない。`level` の意味の記述は merge.sh の挙動と変わらない（`level-yolo-no-size-limit`）
 
 ## 自動検証
 
 - `scripts/sync.sh --check`: 通過
+- PR #7 の CI（`check.yml` の `sync` ジョブ、head 53b7f18 の run 48932729493）: `tests/issue-queue/merge.test.sh` のステップが `197 passed, 0 failed` で成功
 - `bash -n skills/issue-queue/merge.sh`: 通過
 - `tests/issue-queue/merge.test.sh`: 197 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）

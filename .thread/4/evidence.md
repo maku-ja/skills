@@ -1,10 +1,10 @@
 # Issue #4 根拠
 
-確かめは、リポジトリの外に置いた検証用のハーネス（`merge.test.sh` と `gh` のスタブ。ユーザーの答えによりリポジトリには入れない）で行った。下の結果を出した版は PR #7 のコメント（https://github.com/maku-ja/skills/pull/7#issuecomment-7643629439）にあり、取り出し方と実行方法もそこにある。ハーネスは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はハーネスのもの。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
+AC19・AC21 は `grep`、AC22 は `git diff --stat` の出力で確かめ、ほかの AC はリポジトリの外に置いた検証用のハーネス（`merge.test.sh` と `gh` のスタブ。ユーザーの答えによりリポジトリには入れない）で確かめた。下の結果を出したハーネスの版は PR #7 のコメント（https://github.com/maku-ja/skills/pull/7#issuecomment-7643629439）にあり、取り出し方と実行方法もそこにある。ハーネスは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はハーネスのもの。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
 
 ## AC と根拠
 
-| AC | 満たすコード（merge.sh） | ハーネスのケース |
+| AC | 満たすコード（merge.sh） | ハーネスのケース・コマンド出力 |
 |---|---|---|
 | AC1 | REST モードへの切り替え、各読み手の REST 分岐、`merge_pr` | `merge` [rest], `rest-reads-only-rest` |
 | AC2 | 切り替え部の `sed` と owner/repo の検査 | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable` |

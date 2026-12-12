@@ -60,7 +60,7 @@ AC:
 - AC8 両モード: mergeable が判定中（GraphQL `UNKNOWN` / REST `null`）なら読み直し、確定後に MERGEABLE なら進み、CONFLICTING（REST `false`）なら `not mergeable: CONFLICTING` で断る（1）。6 回読んでも判定中なら `not mergeable: UNKNOWN`（1）
 - AC9 両モード: 変更要求があれば `changes requested` で断る（1）。REST モードはページ送りで全件を読み、レビュアーごとの最新の APPROVED / CHANGES_REQUESTED / DISMISSED で決め、後から APPROVED・DISMISSED されたもの、COMMENTED だけのものでは断らない
 - AC10 両モード: 未解決のスレッドがあれば断り（1）、無ければ進む。REST モードは `ccr/review_threads` の配列の各要素の `isResolved` / `is_resolved` / `resolved` を読み、読めない・配列でない・解決状態が真偽値で無いときは `cannot read review threads` で断る（1）
-- AC11 両モード: 閉じる Issue が無ければ `PR closes no issue`、`ship:needs-human` があれば断る（1）、Issue を読めなければ断る（1）。REST モードは本文の close / fix / resolve の各活用形（`#N`・`owner/repo#N`・Issue の URL）を拾い、別リポジトリの参照・`Refs #N`・PR の番号・存在しない番号は拾わない
+- AC11 両モード: 閉じる Issue が無ければ `PR closes no issue`、`ship:needs-human` があれば断る（1）、Issue を読めなければ断る（1）。REST モードは本文の close / fix / resolve の各活用形（`#N`・`owner/repo#N`・Issue の URL）を拾い、別リポジトリの参照・`Refs #N`・PR の番号・存在しない番号・削除された Issue は拾わない
 - AC12 両モード: 規模超過は断り（1）、`--yolo` なら同じ PR をマージする（0）
 - AC12' 両モード: 設定の `level` が `yolo` なら規模超過でもマージする（0）。`--yolo` でも人間専用パスは断る（1）。`--yolo --approved` は断る（1）
 - AC13 両モード: `--approved` は設定なし・閉じる Issue なし・規模超過・人間専用パス・遅れ・バイナリ・空の差分でもマージする（0）。設定なしの `--approved` は PR に出ているチェックがすべて通るまで待ち、失敗・時間切れは断る（1）。`--approved` 以外は設定なし・正しくない設定で断る（1）

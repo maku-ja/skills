@@ -125,18 +125,21 @@ pr_view() {
 
 # The numbers of the issues the PR closes, from the view pr_view returned.
 closing_issues() {
-  local n kind
+  local n kind err
+  err=$(mktemp) || return
   for n in $(jq -r '.closingIssuesReferences[].number' <<<"$view"); do
     if [ -n "$rest" ]; then
-      # Like closingIssuesReferences, skip numbers that are pull requests or no issue.
-      if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>&1); then
-        [[ "$kind" == *"(HTTP 404)"* ]] || { echo "$kind" >&2; return 1; }
+      # Like closingIssuesReferences, skip pull requests and numbers with no issue
+      # (404 never existed, 410 deleted).
+      if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>"$err"); then
+        grep -qE '\(HTTP (404|410)\)' "$err" || { cat "$err" >&2; rm -f "$err"; return 1; }
         continue
       fi
       [ "$kind" = issue ] || continue
     fi
     echo "$n"
   done
+  rm -f "$err"
 }
 
 # The state of the PR: OPEN, CLOSED or MERGED.

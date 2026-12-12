@@ -169,7 +169,8 @@ if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
     checks = json.loads(flag("checks-now"))
     emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    fails("state" if "merged" in (opt("--jq") or "") else "pr" if not opt("--jq") else "")
+    jq = opt("--jq") or ""
+    fails("state" if "merged" in jq else "head" if jq == ".head.sha" else "pr" if not jq else "")
     mergeable = pr["mergeable"][-1] if opt("--jq") else step("mergeable", pr["mergeable"])
     st = state()
     emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
@@ -191,6 +192,11 @@ if re.fullmatch(r"/issues/\d+", rest):
     n = rest.split("/")[-1]
     if int(n) in sc.get("missing", []):
         fail("gh: Not Found (HTTP 404)")
+    if int(n) in sc.get("deleted", []):
+        fail("gh: This issue was deleted (HTTP 410)")
+    if int(n) in sc.get("noisy", []):
+        # Success with something on stderr: only stdout is the answer.
+        sys.stderr.write("warning: something\n")
     body = {"number": int(n), "labels": [{"name": l} for l in sc["issues"].get(n, [])]}
     if int(n) in sc.get("prs", []):
         body["pull_request"] = {"url": "x"}

@@ -23,7 +23,7 @@
 | AC15 | `--dry-run` の出口 | `dry-run`, `dry-run-yolo`, `dry-run-approved`, `dry-run-refuses` |
 | AC16 | `merge_pr`, `pr_state` | `merge-fails`, `merge-fails-but-merged`, `merge-result-unknown` |
 | AC17 | `merge_commit`, `push_runs`, 手順 5 | `no-post-merge-runs`, `post-merge-run-fails`, `post-merge-run-waits`, `post-merge-run-timeout`, `runs-unreadable`, `merge-commit-missing` |
-| AC18 | GraphQL モードの呼び出しは変更前と同じ文字列。REST モードだけが使う一時ファイルは `closing_issues` の REST の分岐の中で作る | `BASELINE` に変更前の merge.sh（origin/main 492cab6）を指定した全件実行、`no-tmpdir` |
+| AC18 | GraphQL モードの呼び出しは変更前と同じ文字列。一時ファイルを使わない | `BASELINE` に変更前の merge.sh（origin/main 492cab6）を指定した全件実行、`no-tmpdir` |
 | AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書 |
 | AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
 | AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | 文書 |
@@ -32,7 +32,7 @@
 
 ## 変異
 
-変異を入れた merge.sh を `MERGE_SH` に渡し、関係するテストが赤くなることを確かめた。29 件すべて赤。
+変異を入れた merge.sh を `MERGE_SH` に渡し、関係するテストが赤くなることを確かめた。28 件すべて赤。
 
 - `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
 - commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
@@ -51,7 +51,6 @@
 - check run・commit status・レビューの読みから `--paginate` を外す（3 件）
 - レビューの読みの失敗を無視する
 - 存在しない Issue の番号（404）・削除された Issue（410）を飛ばさずに断る（2 件）
-- GraphQL モードでも一時ファイルを作る（`no-tmpdir` が Linux のコンテナで赤。macOS の mktemp は存在しない `TMPDIR` でも既定の場所に作るので、赤になるのは Linux だけ）
 - Issue の読みのエラー出力を結果に混ぜる
 - PR の head を読めないとき判定した SHA のチェックを読む
 - レビューを jq の引数で渡す（`many-reviews` は約 1.5 MB のレビューを渡すので、Linux の 1 引数 128 KiB の上限でも macOS の引数全体 1 MiB の上限でも赤。両方で確かめた）
@@ -59,7 +58,7 @@
 ## 変更が届く箇所
 
 - `skills/issue-queue/SKILL.md`: `merge.sh` の出力（`NOT MERGED: {理由}`）で、遅れ・競合・チェックの失敗とそれ以外を分ける。GraphQL モードの理由の文字列は変わらない（AC18）。REST モードだけの理由（`unknown merge method (REST needs exactly one allowed method)`・`cannot read the issues the PR closes`・`cannot read repository: ...`）は「それ以外の理由」にあたり、人間に残る。確かめ方: 文字列を読んで照合
-- merge.sh の手順 3（`issues=$(closing_issues) || refuse ...`）: `closing_issues` の失敗を `cannot read the issues the PR closes` にする。失敗するのは REST モードだけ（Issue の読みが 404・410 以外で失敗、一時ファイルを作れない）。確かめ方: `issue-unreadable` [rest]、`no-tmpdir`
+- merge.sh の手順 3（`issues=$(closing_issues) || refuse ...`）: `closing_issues` の失敗を `cannot read the issues the PR closes` にする。失敗するのは REST モードで Issue の読みが 404・410 以外で失敗したときだけ。確かめ方: `issue-unreadable` [rest]
 - `skills/issue-queue/SKILL.md` の承認の前の `--approved --dry-run`: `dry-run-approved` で両モードを確かめた
 - `skills/merge-gate/SKILL.md`: merge.sh を呼ばない。`level` の意味の記述は merge.sh の挙動と変わらない（`level-yolo-no-size-limit`）
 - CI（`.github/workflows/check.yml`）: テストのステップを足した。`scripts/sync.sh --check` は通る
@@ -68,7 +67,7 @@
 
 - `scripts/sync.sh --check`: 通過
 - `bash -n skills/issue-queue/merge.sh`: 通過
-- `tests/issue-queue/merge.test.sh`: 195 件通過（macOS と、CI と同じ Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
+- `tests/issue-queue/merge.test.sh`: 196 件通過（macOS と、CI と同じ Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
 - shellcheck はこの環境に無く、実行していない
 

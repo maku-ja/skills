@@ -70,7 +70,7 @@ run() {
   local fx=$1 script=$2
   shift 2
   rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs
-  # shellcheck disable=SC2086
+  # shellcheck disable=SC2086 # case_env holds NAME=VALUE words for env, split on purpose
   out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
   calls=$(cat "$fx/calls.log" 2>/dev/null)
@@ -87,7 +87,7 @@ t() {
     fx=$tmp/fx/$name.$mode
     mkdir -p "$fx"
     scenario "$mode" "$head" "${override//@HEAD/$head}" >"$fx/scenario.json"
-    # shellcheck disable=SC2086
+    # shellcheck disable=SC2086 # args holds the flags of the case, split on purpose
     run "$fx" "$merge_sh" 7 "$head" $args
     local why=
     [ "$code" = "$want_code" ] || why="exit $code, want $want_code"
@@ -245,8 +245,8 @@ t body-noisy-issue-read "rest" default '{"pr":{"body":"Closes #6"},"noisy":[6],"
 t body-pr-ref "rest" default '{"pr":{"body":"Closes #12"},"prs":[12]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-pr-and-issue "rest" default '{"pr":{"body":"Closes #12, closes #6"},"prs":[12],"issues":{"6":["ship:needs-human"],"12":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 
-# The GraphQL mode works without a temporary directory, as it did before.
-case_env=TMPDIR=/nonexistent/tmp t no-tmpdir "gql" default '{}' "" 0 "$merged"
+# Neither mode needs a temporary directory, as before.
+case_env=TMPDIR=/nonexistent/tmp t no-tmpdir "$both" default '{"pr":{"closing":[5,6],"body":"Closes #5, fixes #6"},"missing":[6]}' "" 0 "$merged"
 
 # Dry run
 nomerge='pr merge|/merge( |$)'

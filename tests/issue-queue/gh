@@ -9,9 +9,10 @@ mode; in rest mode each gh api call as what it asks GitHub ("GET repos/o/r/pulls
 
 In rest mode the stub serves these gh api options, written the ways gh parses them
 (--name value, --name=value, -X value, -Xvalue, -X=value; --paginate and --silent also
-as --name=true|false): -X/--method, -f/--raw-field, -F/--field, -H/--header, -q/--jq,
---input, --paginate and --silent. Combinations gh refuses fail as gh fails them. Any
-other option fails with "stub: unexpected", which fails the test.
+as --name=true|false): -X/--method, -f/--raw-field, -F/--field, -H/--header (no effect),
+-q/--jq, --paginate and --silent. Like gh it refuses --silent with --jq, --paginate on
+anything but GET, and a field without "=". Any other option, and a field read from a
+file, fails with "stub: unexpected", which fails the test.
 """
 import json
 import os
@@ -171,8 +172,7 @@ if args[0] != "api":
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
 # The gh api options the stub serves: those that take a value, and switches.
 takes = {"-X": "method", "--method": "method", "-f": "raw", "--raw-field": "raw", "-F": "typed",
-         "--field": "typed", "-H": "header", "--header": "header", "-q": "jq", "--jq": "jq",
-         "--input": "input"}
+         "--field": "typed", "-H": "header", "--header": "header", "-q": "jq", "--jq": "jq"}
 switches = {"--paginate": "paginate", "--silent": "silent"}
 
 
@@ -181,12 +181,12 @@ def unexpected(what):
     fail("stub: unexpected " + what, 99)
 
 
-method, endpoint, fields, body, i = None, None, [], None, 1
+method, endpoint, fields, i = None, None, [], 1
 while i < len(args):
     a = args[i]
     i += 1
     long_opt = re.fullmatch(r"(--[a-z-]+)(?:=(.*))?", a, re.S)
-    short_opt = re.fullmatch(r"(-[A-Za-z])=?(.*)", a, re.S)
+    short_opt = re.fullmatch(r"(-[A-Za-z])(?:=(?=.))?(.*)", a, re.S)
     name, value = (long_opt.group(1), long_opt.group(2)) if long_opt else \
         (short_opt.group(1), short_opt.group(2) or None) if short_opt else (None, None)
     if name in takes:
@@ -196,18 +196,15 @@ while i < len(args):
             value, i = args[i], i + 1
         kind = takes[name]
         if kind == "method":
-            method = value.upper()
+            method = value
         elif kind in ("raw", "typed"):
-            key, _, v = value.partition("=")
-            if kind == "typed" and v.startswith("@"):
-                v = (sys.stdin.read() if v == "@-" else open(v[1:]).read())
-            fields.append(key + "=" + v)
+            if "=" not in value:
+                fail('invalid key: "%s"' % value)
+            if kind == "typed" and value.partition("=")[2].startswith("@"):
+                unexpected("field read from a file: " + value)
+            fields.append(value)
         elif kind == "jq":
             jq_filter = value
-        elif kind == "input":
-            body = json.load(sys.stdin if value == "-" else open(value))
-            if not isinstance(body, dict):
-                unexpected("--input that is not a JSON object")
     elif name in switches and value in (None, "true", "false"):
         if value != "false":
             out_opts.add(switches[name])
@@ -223,14 +220,13 @@ if endpoint == "graphql":
     query = next((f.split("=", 1)[1] for f in fields if f.startswith("query=")), "")
     log("GRAPHQL " + re.sub(r"\s+", "", query))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-method = method or ("POST" if fields or body is not None else "GET")
+method = method or ("POST" if fields else "GET")
+if "paginate" in out_opts and method != "GET":
+    fail("the `--paginate` option is not supported for non-GET requests")
 path, _, query = (endpoint or "").partition("?")
-if method == "GET" or body is not None:
-    # gh puts the fields in the query for GET, and when --input gives the body.
-    query = "&".join(filter(None, [query] + fields))
+if method == "GET":
+    query = "&".join(filter(None, [query] + fields))  # where gh puts the fields of a GET
     fields = []
-if body is not None:
-    fields = ["%s=%s" % (k, v) for k, v in body.items()]
 log(" ".join([method, path + ("?" + query if query else "")] + sorted(fields)))
 fields = dict(f.split("=", 1) for f in fields)
 m = re.fullmatch(r"repos/(?:o/r|%s)(/.*)?" % re.escape(full_name), path)
@@ -256,10 +252,6 @@ def poll_checks(kind, commit):
     if kind in served or flag("checks-now") is None:
         flag("checks-now", json.dumps(step("checks", sc["checks"])))
         served = []
-        if all(gh_bucket(c) != "pending" for c in json.loads(flag("checks-now"))):
-            # merge.sh polls while a check is pending; with none, the poll is its last
-            # unless a required check is missing.
-            flag("checks-settled", 1)
     flag("served", " ".join(served + [kind]))
     if commit != pr["head"]:
         # Another commit than the PR's head: its own checks, all passed.
@@ -281,21 +273,31 @@ if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
     fails("status")
     emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    # When the read comes, as gh pr view's reads in gql mode: "head" while checks are
-    # pending (the reads of the head between polls), "pr" from a poll with no pending
-    # check until the merge request, "state" after a merge request that failed (as
-    # gh pr view --json state). Reads after a merge that succeeded do not fail.
-    phase = "state" if flag("merge-failed") else "" if flag("merge-requested") else \
-        "pr" if flag("checks-settled") else "head"
-    fails(phase)
-    mergeable = step("mergeable", pr["mergeable"]) if phase == "pr" else pr["mergeable"][-1]
     st = state()
-    emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
-          "head": {"sha": pr["head"], "repo": None if pr["cross"] == "deleted" else
-                   {"full_name": "fork/r" if pr["cross"] else full_name}},
-          "base": {"ref": pr["base"], "repo": {"full_name": full_name}},
-          "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[mergeable],
-          "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]})
+    body = {"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
+            "head": {"sha": pr["head"], "repo": None if pr["cross"] == "deleted" else
+                     {"full_name": "fork/r" if pr["cross"] else full_name}},
+            "base": {"ref": pr["base"], "repo": {"full_name": full_name}},
+            "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[pr["mergeable"][-1]],
+            "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]}
+    # gh reads the PR's head, its state and the PR itself with different commands; REST
+    # reads them all here. Tell them apart by what the caller gets: an answer that needs
+    # only the head's SHA is the "head" read. The whole body could serve either; it is
+    # the "head" read until checks are read. After a failed merge, any is the "state" read.
+    other = dict(body, state="open" if body["state"] == "closed" else "closed", merged=not body["merged"],
+                 draft=not body["draft"], head={"sha": pr["head"], "repo": {"full_name": "other/r"}},
+                 base={"ref": "other", "repo": {"full_name": "another/r"}}, mergeable=not body["mergeable"],
+                 merge_commit_sha="0" * 40, body="other")
+    if flag("merge-failed"):
+        fails("state")
+    elif not flag("merge-requested"):
+        if not answers_with(body, other) or (jq_filter is None and flag("checks-now") is None):
+            fails("head")
+        else:
+            fails("pr")
+            body["mergeable"] = {"MERGEABLE": True, "CONFLICTING": False,
+                                 "UNKNOWN": None}[step("mergeable", pr["mergeable"])]
+    emit(body)
 if rest == "/pulls/%s/reviews" % sc["number"]:
     fails("reviews")
     emit(page([{"user": {"login": r[0]}, "state": r[1]} for r in sc["reviews"]]))

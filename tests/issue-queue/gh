@@ -5,8 +5,10 @@ Serves one scenario ($FX/scenario.json) the way GitHub would, in one of two mode
 gql answers the gh porcelain and GraphQL; rest refuses them with HTTP 403 and answers
 REST calls through gh api only. Every call is appended to $FX/calls.log: as given in gql
 mode; in rest mode each gh api call as what it asks GitHub ("GET repos/o/r/pulls/7",
-"PUT repos/o/r/pulls/7/merge merge_method=merge sha=...", "GRAPHQL <query>"), so tests
-do not depend on how merge.sh spells the call.
+"PUT repos/o/r/pulls/7/merge merge_method=merge sha=...", "GRAPHQL <query>"). In rest
+mode the stub takes gh api's options in any order and form (--opt value, --opt=value,
+-Xvalue) and answers what GitHub would, but fails with "stub: unexpected" (which fails
+the test) for --template, whose Go templates it does not render.
 """
 import json
 import os
@@ -45,6 +47,7 @@ def opt(name):
 
 
 jq_filter = None  # rest mode sets it from --jq / -q
+out_opts = set()  # rest mode: the output switches given (silent, include, slurp)
 
 
 def run_jq(obj):
@@ -59,18 +62,24 @@ def emit(obj, code=0):
     global jq_filter
     if mode == "gql":
         jq_filter = opt("--jq")
-    sys.stdout.write(json.dumps(obj) + "\n" if jq_filter is None else run_jq(obj))
+    if "slurp" in out_opts:
+        obj = [obj]  # gh api --paginate --slurp: the pages as one array
+    text = json.dumps(obj) + "\n" if jq_filter is None else run_jq(obj)
+    if "include" in out_opts:
+        text = "HTTP/2.0 200 OK\nContent-Type: application/json\n\n" + text
+    if "silent" not in out_opts:
+        sys.stdout.write(text)
     sys.exit(code)
 
 
-def answers_with(obj, alt):
-    """Whether the caller gets something from obj that it would not get from alt."""
-    return jq_filter is None or run_jq(obj) != run_jq(alt)
+def answers_with(obj, *alts):
+    """Whether the caller's answer from obj differs from its answer from any of alts."""
+    return jq_filter is None or any(run_jq(obj) != run_jq(alt) for alt in alts)
 
 
 def page(items):
     """Without --paginate only the first page comes back; "page_size" sets its length."""
-    return items if "--paginate" in args else items[:sc.get("page_size", 100)]
+    return items if "paginate" in out_opts or "--paginate" in args else items[:sc.get("page_size", 100)]
 
 
 def fail(msg, code=1):
@@ -161,29 +170,54 @@ if mode == "gql":
 if args[0] != "api":
     log(" ".join(args))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-with_value = {"-X": "method", "--method": "method", "-f": "field", "-F": "field", "--raw-field": "field",
-              "--field": "field", "-H": "header", "--header": "header", "--jq": "jq", "-q": "jq"}
-switches = {"--paginate"}
+# gh api's options: those that take a value, and switches.
+takes = {"-X": "method", "--method": "method", "-f": "field", "--raw-field": "field", "-F": "field",
+         "--field": "field", "-H": "ignore", "--header": "ignore", "-q": "jq", "--jq": "jq",
+         "-t": "template", "--template": "template", "--input": "input", "-p": "ignore",
+         "--preview": "ignore", "--hostname": "ignore", "--cache": "ignore"}
+switches = {"--paginate": "paginate", "--slurp": "slurp", "--silent": "silent", "-i": "include",
+            "--include": "include", "--verbose": "ignore"}
+
+
+def unexpected(what):
+    log(" ".join(args))
+    fail("stub: unexpected " + what, 99)
+
+
 method, endpoint, fields, i = None, None, [], 1
 while i < len(args):
-    a = args[i]
-    if a in with_value and i + 1 < len(args):
-        kind, v = with_value[a], args[i + 1]
+    a, value = args[i], None
+    name = a
+    if a.startswith("--") and "=" in a:
+        name, value = a.split("=", 1)
+    elif re.fullmatch(r"-[A-Za-z].+", a) and a[:2] in takes:
+        name, value = a[:2], a[2:]
+    if name in takes:
+        if value is None:
+            if i + 1 >= len(args):
+                unexpected("gh api argument: " + a)
+            value, i = args[i + 1], i + 1
+        i += 1
+        kind = takes[name]
         if kind == "method":
-            method = v.upper()
+            method = value.upper()
         elif kind == "field":
-            fields.append(v)
+            fields.append(value)
         elif kind == "jq":
-            jq_filter = v
-        i += 2
+            jq_filter = value
+        elif kind == "template":
+            unexpected("gh api --template (the stub does not render Go templates)")
+        elif kind == "input":
+            body = json.load(sys.stdin if value == "-" else open(value))
+            fields += ["%s=%s" % (k, v) for k, v in body.items()]
     elif a in switches:
+        out_opts.add(switches[a])
         i += 1
     elif not a.startswith("-") and endpoint is None:
         endpoint = a.lstrip("/")
         i += 1
     else:
-        log(" ".join(args))
-        fail("stub: unexpected gh api argument: " + a, 99)
+        unexpected("gh api argument: " + a)
 if endpoint == "graphql":
     query = next((f.split("=", 1)[1] for f in fields if f.startswith("query=")), "")
     log("GRAPHQL " + re.sub(r"\s+", "", query))
@@ -209,13 +243,26 @@ if rest == "":
     methods = sc["methods"]
     emit({"full_name": full_name, "default_branch": "main", "allow_merge_commit": "MERGE" in methods,
           "allow_squash_merge": "SQUASH" in methods, "allow_rebase_merge": "REBASE" in methods})
-if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
-    checks = step("checks", sc["checks"])
-    if rest.split("/")[2] != pr["head"]:
+
+
+def poll_checks(kind, commit):
+    """The checks a poll sees. A poll reads check runs and commit statuses once each, in
+    either order; reading one of them again starts the next poll."""
+    served = (flag("served") or "").split()
+    if kind in served or flag("checks-now") is None:
+        flag("checks-now", json.dumps(step("checks", sc["checks"])))
+        served = []
+        if int(flag("checks")) >= len(sc["checks"]):
+            flag("checks-final", 1)  # the scenario's last checks have come
+    flag("served", " ".join(served + [kind]))
+    if commit != pr["head"]:
         # Another commit than the PR's head: its own checks, all passed.
-        checks = [{"kind": "run", "name": "test", "status": "completed", "conclusion": "success"}]
-    # The status read of the same poll answers from the same checks.
-    flag("checks-now", json.dumps(checks))
+        return [{"kind": "run", "name": "test", "status": "completed", "conclusion": "success"}]
+    return json.loads(flag("checks-now"))
+
+
+if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
+    checks = poll_checks("runs", rest.split("/")[2])
     fails("check-runs")
     runs = [{"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
             for c in checks if c["kind"] == "run"]
@@ -224,14 +271,14 @@ if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
         runs += [dict(r, status="completed", conclusion="failure") for r in runs]
     emit({"check_runs": page(runs)})
 if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
-    flag("statuses-read", 1)
+    checks = poll_checks("statuses", rest.split("/")[2])
     fails("status")
-    checks = json.loads(flag("checks-now"))
     emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    # When the read comes: "head" while checks are read (before any commit status is),
-    # "pr" after that until the merge request, "state" after the merge request.
-    phase = "state" if flag("merge-requested") else "pr" if flag("statuses-read") else "head"
+    # When the read comes: "head" until the scenario's last checks have come (the reads
+    # of the head while waiting for checks), "pr" from then until the merge request,
+    # "state" after the merge request.
+    phase = "state" if flag("merge-requested") else "pr" if flag("checks-final") else "head"
     fails(phase)
     mergeable = step("mergeable", pr["mergeable"]) if phase == "pr" else pr["mergeable"][-1]
     st = state()
@@ -262,7 +309,8 @@ if re.fullmatch(r"/issues/\d+", rest):
     body = {"number": int(n), "labels": [{"name": l} for l in sc["issues"].get(n, [])]}
     if int(n) in sc.get("prs", []):
         body["pull_request"] = {"url": "x"}
-    if answers_with(body, dict(body, labels=[{"name": "other"}])):
+    if answers_with(body, *[dict(body, labels=[{"name": l} for l in ls])
+                            for ls in ([], ["other"], ["ship:needs-human"])]):
         fails("labels")  # any read that returns the labels
     emit(body)
 if rest == "/pulls/%s/merge" % sc["number"] and method == "PUT":

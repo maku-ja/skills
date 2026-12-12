@@ -12,8 +12,8 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 | AC4 | 切り替え部の `viewerDefaultMergeMethod` の組み立てと `case` | `method-squash` [gql/rest], `method-rebase`, `method-gql-ignores-allowed`, `method-ambiguous`, `method-none` |
 | AC5 | `pr_checks` | `check-failed`, `check-timed-out`, `check-action-required`, `check-cancelled`, `status-failure`, `status-error`, `other-neutral-passes`, `checks-of-current-head`, `checks-paginated`, `statuses-paginated`, `checks-head-unreadable` |
 | AC6 | `pr_checks` と手順 1 | `check-pending-waits`, `status-pending-waits`, `status-required-passes`, `check-queued-timeout`, `check-other-pending-timeout`, `required-missing-timeout`, `required-neutral-timeout`, `required-skipped-timeout`, `no-checks-timeout`, `check-reads-fail-partly`, `check-runs-unreadable` |
-| AC7 | `pr_view` と手順 2 | `closed`, `already-merged`, `draft`, `fork`, `fork-deleted`, `other-base`, `head-changed` |
-| AC8 | `pr_view` の `mergeable` と手順 2 の読み直し | `conflicting`, `mergeable-unknown-then-ok`, `mergeable-unknown-then-conflicting`, `mergeable-stays-unknown` |
+| AC7 | `pr_view` と手順 2 | `closed`, `already-merged`, `draft`, `fork`, `fork-deleted`, `other-base`, `head-changed`, `pr-unreadable`, `pr-unreadable-after-wait`, `pr-unreadable-no-checks-read` |
+| AC8 | `pr_view` の `mergeable` と手順 2 の読み直し | `conflicting`, `mergeable-unknown-then-ok`, `mergeable-unknown-then-conflicting`, `mergeable-stays-unknown`, `mergeable-unknown-after-wait` |
 | AC9 | `pr_view` の `reviewDecision` | `changes-requested` [gql/rest], `changes-then-commented`, `changes-then-approved`, `changes-then-dismissed`, `approved-then-changes`, `commented-only`, `reviews-paginated`, `reviews-unreadable`, `many-reviews` |
 | AC10 | `unresolved_threads` | `unresolved-thread`, `no-threads`, `threads-unreadable`, `threads-unknown-shape`, `threads-unknown-field`, `threads-snake-case`, `threads-resolved-field` |
 | AC11 | `pr_view` の `closingIssuesReferences`、`closing_issues`、`issue_labels` | `closes-no-issue`, `needs-human`, `body-keywords`, `body-url`, `body-other-repo`, `body-not-keyword`, `body-every-verb`, `body-renamed-repo`, `labels-unreadable`, `body-null`, `body-pr-ref`, `body-pr-and-issue`, `body-missing-issue`, `body-only-missing-issue`, `body-deleted-issue`, `body-noisy-issue-read`, `body-noisy-pr-read`, `issue-unreadable` |
@@ -78,7 +78,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 - `scripts/sync.sh --check`: 通過
 - PR #7 の CI（`check.yml` の `sync` ジョブ）: head c382abc の run 48940451954 で成功。`tests/issue-queue/merge.test.sh` のステップのログは `202 passed, 0 failed`。それより後の head の結果は `gh pr checks 7`
 - `bash -n skills/issue-queue/merge.sh`: 通過
-- `tests/issue-queue/merge.test.sh`: 202 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
+- `tests/issue-queue/merge.test.sh`: 208 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
 - shellcheck はこの環境に無く、実行していない
 

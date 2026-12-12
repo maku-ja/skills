@@ -70,7 +70,7 @@ run() {
   local fx=$1 script=$2
   shift 2
   rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs \
-    "$fx"/statuses-read "$fx"/merge-requested
+    "$fx"/served "$fx"/checks-final "$fx"/merge-requested
   # shellcheck disable=SC2086 # case_env holds NAME=VALUE words for env, split on purpose
   out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
@@ -177,6 +177,7 @@ t conflicting "$both" default '{"pr":{"mergeable":["CONFLICTING"]}}' "" 1 "^NOT 
 t mergeable-unknown-then-ok "$both" default '{"pr":{"mergeable":["UNKNOWN","UNKNOWN","MERGEABLE"]}}' "" 0 "$merged"
 t mergeable-unknown-then-conflicting "$both" default '{"pr":{"mergeable":["UNKNOWN","CONFLICTING"]}}' "" 1 "not mergeable: CONFLICTING$"
 t mergeable-stays-unknown "$both" default '{"pr":{"mergeable":["UNKNOWN"]}}' "" 1 "not mergeable: UNKNOWN$"
+t mergeable-unknown-after-wait "$both" default '{"pr":{"mergeable":["UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","MERGEABLE"]},"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]]}' "" 1 "not mergeable: UNKNOWN$"
 
 # Reviews
 t changes-requested "$both" default '{"pr":{"reviewDecision":"CHANGES_REQUESTED"},"reviews":[["bob","APPROVED"],["alice","CHANGES_REQUESTED"]]}' "" 1 "^NOT MERGED: changes requested$"
@@ -241,6 +242,8 @@ t order-behind-before-size "$both" behind '{}' "" 1 "behind main$"
 # Reads that fail
 t pr-unreadable "$both" default '{"fail":["pr"]}' "" 1 "^NOT MERGED: cannot read PR$"
 t issue-unreadable "gql" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read issue #5$"
+t pr-unreadable-after-wait "$both" default '{"fail":["pr"],"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]]}' "" 1 "^NOT MERGED: cannot read PR$"
+t pr-unreadable-no-checks-read "$both" noconfig '{"fail":["check-runs","pr"]}' "--approved" 1 "^NOT MERGED: cannot read PR$"
 t labels-unreadable "rest" default '{"fail":["labels"]}' "" 1 "^NOT MERGED: cannot read (issue #5|the issues the PR closes)$"
 t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read the issues the PR closes$" "" "" "HTTP 502"
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"

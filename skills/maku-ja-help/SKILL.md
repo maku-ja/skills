@@ -24,6 +24,7 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 | `spec` | `spec/idea.md` から、体験設計を含めて `spec/` をゼロから作る |
 | `spec-domain` | 体験側の設計はあり、技術設計（ドメイン・ユースケース・テストケース）を作る |
 | `spec-revise` | 既存の `spec/` を修正指示に合わせて改訂する |
+| `spec-formal` | `spec/` の技術設計を Quint でモデル検査し、反例を `spec-revise` への修正指示にまとめる |
 | `spec-manual-test` | `spec/` から画面操作のテスト手順書を作る |
 | `design-flow` | `spec/` を元に UI デザインを複数案から HTML で作る |
 | `figma-design-flow` | 複製した Figma のデザインシステムで、`spec/` の全画面を Figma 上にデザインする |
@@ -83,6 +84,7 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 
 - 新規開発: `/spec` → `/design-flow`、`/figma-design-flow`、`/figma-import` のどれか → `/spec-to-issues` → `/issue-triage` → `/issue-queue`
 - PR にコメントや追加の指示が来た: `/pr-revise`
+- 並行性や状態遷移が込み入った設計を確かめる: `/spec` か `/spec-domain` → `/spec-formal` → 反例があれば `/spec-revise spec/formal/findings.md` → `/spec-formal`
 - 一括で作り切る: `/spec` → `/spec-implement`
 - 先に動くものを見る: `/spec` → `/spec-prototype` → `/spec-implement`
 - 運用中の定期実行: `/review-dashboard`、`/spec-sync-dashboard`、`/manual-test-dashboard` を `/loop` や `/schedule` で回す

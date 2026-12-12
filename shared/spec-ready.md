@@ -184,7 +184,8 @@ Implementation Ready を報告する前に行う。
 条件 3・4・6・7 の、1 か所にしか効かない問いを実装へ渡す。
 
 - 1 か所かどうかは読み手が決める。反例の形で依存する 2 か所を挙げられない問いが申し送りになる
-- 申し送りは `spec/handoff.md` に置く。Implementation Ready になったときと予算に達して止めたときに、最後の読みの申し送りを書く。項目ごとに、問い、効く 1 か所（ファイルと節）、読み手の引用を書く。`spec/handoff.md` は 7 条件の外にあり、spec の読みの対象にしない
+- 申し送りは `spec/handoff.md` に置く。Implementation Ready になったときと予算に達して止めたときに、最後の読みの申し送りを書く。項目ごとに、問い、効く 1 か所（ファイルと節）、読み手の引用を書く。`spec/handoff.md` は派生物と同じく 7 条件の外にあり、spec の読みの対象にしない
+- 引用に `spec-formal: {性質の名前}` を持つ項目は、`/spec-formal` が足した申し送りで、spec の読みの申し送りではない。spec / spec-domain / spec-revise は `spec/handoff.md` を書くときにこの項目を残す。効く 1 か所を変えたときだけ消す
 - 受け手は実装する側。spec-implement の Manager は範囲に効く項目を `brief.md` の未決事項に取り込み、spec-to-issues は効く箇所を含む Issue に載せる。決めた項目は `spec/handoff.md` から消し、spec に効く決定なら spec に書く
 - 1 つのドメインの申し送りが 10 件を超えたら、ユーザーに聞く。1 か所の問いが多く残るのは、そのドメインの設計が決まりきっていないしるし
 
@@ -251,7 +252,7 @@ spec が大きいと、新しい読み手は読むたびに、それまでの読
 
 ### `spec/index.md`
 
-各成果物へのリンクを持つインデックス。なければ作る。成果物を足した・消したときに更新する。`spec/handoff.md` があればリンクする。
+各成果物へのリンクを持つインデックス。なければ作る。成果物を足した・消したときに更新する。`spec/handoff.md` と `spec/formal/index.md` があればリンクする。
 
 ### `spec/review/`
 
@@ -264,10 +265,11 @@ spec が大きいと、新しい読み手は読むたびに、それまでの読
 
 ### 派生物
 
-`spec/manual-tests/` と `spec/inventory/` は spec から導出する成果物で、7 条件の外にある。Implementation Ready になった後に同期し、同期の結果を完了報告に書く。
+`spec/manual-tests/`・`spec/inventory/`・`spec/formal/` は spec から導出する成果物で、7 条件の外にあり、spec の読みの対象にしない。manual-tests と inventory は、Implementation Ready になった後に同期し、同期の結果を完了報告に書く。
 
 - `spec/manual-tests/` は、存在するときだけ `../../spec-manual-test/SKILL.md` で更新する。対象は変えた spec に対応するシナリオとする。新しく作るのは `/spec-manual-test` を直接起動したときに限る
 - `spec/inventory/` は、存在するときだけ `spec-inventory.md` に従って追加・修正・削除を同期する。消えた要素の行が残ると、実装者が spec にない要素を実装する
+- `spec/formal/` は、spec / spec-domain / spec-revise が同期しない。`/spec-formal` の再実行で更新する
 
 ### 委譲
 

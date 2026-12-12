@@ -53,17 +53,20 @@ if ! repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMerg
   rest=1
   url=$(git remote get-url origin) || refuse "cannot read repository: no origin remote"
   name=$(sed -E 's#/+$##; s#\.git$##; s#^.*[/:]([^/:]+/[^/:]+)$#\1#' <<<"$url")
-  [[ "$name" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || refuse "cannot read repository: cannot parse origin $url"
+  [[ "$name" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
+    || refuse "cannot read repository: cannot parse origin $(sed -E 's#//[^/@]*@#//#' <<<"$url")"
   R="repos/$name"
   repo=$(gh api "$R") || refuse "cannot read repository"
   # viewerDefaultMergeMethod has no REST field: take the only allowed method.
-  repo=$(jq --arg name "$name" '{nameWithOwner: $name, defaultBranchRef: {name: .default_branch},
+  # full_name, not origin's path: a renamed repository answers under its new name.
+  repo=$(jq '{nameWithOwner: .full_name, defaultBranchRef: {name: .default_branch},
     viewerDefaultMergeMethod: ([(if .allow_merge_commit then "MERGE" else empty end),
       (if .allow_squash_merge then "SQUASH" else empty end),
       (if .allow_rebase_merge then "REBASE" else empty end)] | if length == 1 then .[0] else null end)}' <<<"$repo") \
     || refuse "cannot read repository"
 fi
 name=$(jq -r .nameWithOwner <<<"$repo")
+[ -z "$rest" ] || R="repos/$name"
 base=$(jq -r .defaultBranchRef.name <<<"$repo")
 case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
   MERGE) method=--merge ;;
@@ -71,6 +74,9 @@ case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
   REBASE) method=--rebase ;;
   *) refuse "unknown merge method${rest:+ (REST needs exactly one allowed method)}" ;;
 esac
+
+# The state of a REST pull request as gh pr view names it: OPEN, CLOSED or MERGED.
+rest_pr_state='if .merged then "MERGED" else .state | ascii_upcase end'
 
 # gh pr checks --json name,bucket: the checks of the PR's current head. Buckets as gh
 # sorts them; failures read as no checks.
@@ -108,7 +114,7 @@ pr_view() {
   # closingIssuesReferences: issue numbers after closing keywords in the body that point
   # at this repository; closing_issues drops the pull requests among them.
   jq -n --arg name "$name" 'input as $pr | [inputs] as $reviews | $pr | {
-    state: (if .merged then "MERGED" else .state | ascii_upcase end),
+    state: ('"$rest_pr_state"'),
     isDraft: .draft,
     isCrossRepository: (.head.repo.full_name != .base.repo.full_name),
     baseRefName: .base.ref,
@@ -148,7 +154,7 @@ pr_state() {
   if [ -z "$rest" ]; then
     gh pr view "$pr" --json state --jq .state
   else
-    gh api "$R/pulls/$pr" --jq 'if .merged then "MERGED" else .state | ascii_upcase end'
+    gh api "$R/pulls/$pr" --jq "$rest_pr_state"
   fi
 }
 

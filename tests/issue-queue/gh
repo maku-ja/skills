@@ -62,6 +62,7 @@ def fail(msg, code=1):
 
 
 pr = sc["pr"]
+full_name = sc.get("full_name", "o/r")  # the repository's current name; origin says o/r
 merged = flag("merged") is not None
 
 
@@ -143,21 +144,23 @@ if args[0] != "api" or "graphql" in args:
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
 path = next(a for a in args[1:] if a.startswith("repos/"))
 path, _, query = path.partition("?")
-m = re.fullmatch(r"repos/o/r(/.*)?", path)
+m = re.fullmatch(r"repos/(?:o/r|%s)(/.*)?" % re.escape(full_name), path)
 if not m:
     fail("HTTP 404: Not Found", 1)
 rest = m.group(1) or ""
 if rest == "":
     fails("repo")
     methods = sc["methods"]
-    emit({"default_branch": "main", "allow_merge_commit": "MERGE" in methods,
+    emit({"full_name": full_name, "default_branch": "main", "allow_merge_commit": "MERGE" in methods,
           "allow_squash_merge": "SQUASH" in methods, "allow_rebase_merge": "REBASE" in methods})
 if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
     checks = step("checks", sc["checks"])
     if rest.split("/")[2] != pr["head"]:
         # Another commit than the PR's head: its own checks, all passed.
         checks = [{"kind": "run", "name": "test", "status": "completed", "conclusion": "success"}]
+    # The status read of the same poll answers from the same checks.
     flag("checks-now", json.dumps(checks))
+    fails("check-runs")
     runs = [{"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
             for c in checks if c["kind"] == "run"]
     if "filter=latest" not in query:
@@ -175,8 +178,8 @@ if rest == "/pulls/" + sc["number"]:
     st = state()
     emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
           "head": {"sha": pr["head"], "repo": None if pr["cross"] == "deleted" else
-                   {"full_name": "fork/r" if pr["cross"] else "o/r"}},
-          "base": {"ref": pr["base"], "repo": {"full_name": "o/r"}},
+                   {"full_name": "fork/r" if pr["cross"] else full_name}},
+          "base": {"ref": pr["base"], "repo": {"full_name": full_name}},
           "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[mergeable],
           "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]})
 if rest == "/pulls/%s/reviews" % sc["number"]:
@@ -189,6 +192,8 @@ if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
     emit(raw if raw is not None else [{"isResolved": t} for t in sc["threads"]])
 if re.fullmatch(r"/issues/\d+", rest):
     fails("issue")
+    if "labels" in (opt("--jq") or ""):
+        fails("labels")
     n = rest.split("/")[-1]
     if int(n) in sc.get("missing", []):
         fail("gh: Not Found (HTTP 404)")

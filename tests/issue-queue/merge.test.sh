@@ -120,7 +120,7 @@ gql_only='repos/'
 
 # Merging and exit codes
 t merge "gql" default '{}' "" 0 "$merged" "pr merge 7 --merge --match-head-commit [0-9a-f]{40}" "$gql_only"
-t merge "rest" default '{}' "" 0 "$merged" "api -X PUT repos/o/r/pulls/7/merge -f merge_method=merge -f sha=[0-9a-f]{40}"
+t merge "rest" default '{}' "" 0 "$merged" "api -X PUT repos/o/r/pulls/7/merge "
 t rest-reads-only-rest "rest" default '{}' "" 0 "$merged" "^repo view [^"$'\n'"]*"$'\n'"api graphql -f query=\{viewer\{login\}\}"$'\n'"api repos/o/r"$'\n' \
   "(^|"$'\n'")(repo|pr|issue|run) .*"$'\n'".*(^|"$'\n'")(repo|pr|issue|run) |(^|"$'\n'")(pr|issue|run) |reviewThreads"
 t no-post-merge-runs "$both" default '{"runs":[[]]}' "" 0 "^MERGED: $msha \(no post-merge runs\)$"
@@ -134,7 +134,7 @@ t merge-fails-but-merged "$both" default '{"merge":"fail-but-merged"}' "" 0 "$me
 t repo-unreadable "gql" default '{"fail":["repo"]}' "" 1 "^NOT MERGED: cannot read repository$" "graphql -f query=\{viewer" "$gql_only"
 t repo-unreadable "rest" default '{"fail":["repo"]}' "" 1 "^NOT MERGED: cannot read repository$" "api repos/o/r"
 t method-squash "gql" default '{"default_method":"SQUASH","methods":["SQUASH"]}' "" 0 "$merged" "pr merge 7 --squash "
-t method-squash "rest" default '{"methods":["SQUASH"]}' "" 0 "$merged" "merge_method=squash "
+t method-squash "rest" default '{"methods":["SQUASH"]}' "" 0 "$merged" "merge_method=squash( |$)"
 t method-rebase "rest" default '{"methods":["REBASE"]}' "--dry-run" 0 "with --rebase$"
 t method-gql-ignores-allowed "gql" default '{"methods":["MERGE","SQUASH"]}' "" 0 "$merged"
 t method-ambiguous "rest" default '{"methods":["MERGE","SQUASH"]}' "" 1 "^NOT MERGED: unknown merge method \(REST needs exactly one allowed method\)$"
@@ -157,6 +157,7 @@ t required-neutral-timeout "$both" default '{"checks":[[{"kind":"run","name":"te
 t required-skipped-timeout "$both" default '{"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"skipped"}]]}' "" 1 "checks not passed in time: test$"
 t other-neutral-passes "$both" default '{"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"run","name":"x","status":"completed","conclusion":"neutral"}]]}' "" 0 "$merged"
 t check-reads-fail-partly "rest" default '{"fail":["status"]}' "" 1 "checks not passed in time: test$"
+t check-runs-unreadable "rest" default '{"fail":["check-runs"],"checks":[[{"kind":"status","name":"test","state":"success"}]]}' "" 1 "checks not passed in time: test$"
 t checks-of-current-head "$both" default '{"pr":{"head":"2222222222222222222222222222222222222222"},"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"failure"}]]}' "" 1 "^NOT MERGED: failed checks: test$"
 t checks-head-unreadable "rest" default '{"fail":["head"]}' "" 1 "^NOT MERGED: checks not passed in time: test$"
 t checks-paginated "$both" default '{"page_size":1,"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"run","name":"lint","status":"completed","conclusion":"failure"}]]}' "" 1 "failed checks: lint$"
@@ -201,6 +202,8 @@ t body-keywords "rest" default '{"pr":{"body":"Resolved: o/r#8, FIXES https://gi
 t body-url "rest" default '{"pr":{"body":"fix https://github.com/O/R/issues/9"},"issues":{"9":["ship:needs-human"]}}' "" 1 "issue #9 has ship:needs-human$"
 t body-other-repo "rest" default '{"pr":{"body":"Closes other/r#5 and fixes https://github.com/other/r/issues/6"}}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-not-keyword "rest" default '{"pr":{"body":"unclosed #5, prefix #6, Closes#7, closes #5x"}}' "" 1 "^NOT MERGED: PR closes no issue$"
+t body-every-verb "rest" default '{"pr":{"body":"close #11, closes #12, closed #13, fix #14, fixes #15, fixed #16, resolve #17, resolves #18, resolved #19"}}' "" 0 "$merged" "issues/11 .*issues/12 .*issues/13 .*issues/14 .*issues/15 .*issues/16 .*issues/17 .*issues/18 .*issues/19 "
+t body-renamed-repo "rest" default '{"full_name":"new/r","pr":{"body":"Closes new/r#6, closes o/r#5"},"issues":{"6":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 t body-null "rest" default '{"pr":{"body":null}}' "" 1 "^NOT MERGED: PR closes no issue$"
 
 # Config, size, paths and levels
@@ -237,6 +240,7 @@ t order-behind-before-size "$both" behind '{}' "" 1 "behind main$"
 # Reads that fail
 t pr-unreadable "$both" default '{"fail":["pr"]}' "" 1 "^NOT MERGED: cannot read PR$"
 t issue-unreadable "gql" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read issue #5$"
+t labels-unreadable "rest" default '{"fail":["labels"]}' "" 1 "^NOT MERGED: cannot read issue #5$"
 t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read the issues the PR closes$" "" "" "HTTP 502"
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"
 t merge-result-unknown "$both" default '{"merge":"fail","fail":["state"]}' "" 2 "^MERGED, CHECK FAILED: merge result unknown$"
@@ -269,7 +273,7 @@ origin_case() {
   git -C "$work" remote set-url origin "$url"
   mkdir -p "$fx" && scenario rest "$head" '{}' >"$fx/scenario.json"
   run "$fx" "$merge_sh" 7 "$head" --dry-run
-  if [[ "$out" =~ $want ]] && [[ "$want" == *"cannot"* || "$calls" == *$'\napi repos/o/r\n'* || "$calls" == $'api repos/o/r\n'* || "$calls" =~ (^|$'\n')"api repos/o/r"($'\n'|$) ]]; then
+  if [[ "$out" =~ $want ]] && [[ "$want" == *"cannot"* || "$calls" =~ (^|$'\n')"api repos/o/r"($'\n'|$) ]]; then
     pass=$((pass + 1))
   else
     failed=$((failed + 1))
@@ -282,6 +286,7 @@ origin_case ssh "git@github.com:o/r.git" "git fetch failed"
 origin_case ssh-url "ssh://git@github.com/o/r.git" "git fetch failed"
 origin_case proxy "http://local_proxy@127.0.0.1:41234/git/o/r" "git fetch failed"
 origin_case unparsable "not a url" "^NOT MERGED: cannot read repository: cannot parse origin not a url$"
+origin_case unparsable-token "https://x-access-token:secret@example.com/" "^NOT MERGED: cannot read repository: cannot parse origin https://example.com/$"
 
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

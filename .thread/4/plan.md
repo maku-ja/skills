@@ -52,7 +52,7 @@ GitHub の GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ�
 AC:
 
 - AC1 REST モード: ポーセリンと GraphQL が 403 を返すスタブで、条件がそろった PR を `PUT pulls/{n}/merge`（`merge_method` と判定した `sha`）でマージし、`MERGED: {マージコミット} (1 runs passed)` と終了コード 0。GraphQL・ポーセリンの呼び出しは最初の `gh repo view` と、それに続く GraphQL の問い合わせ（`{viewer{login}}`）1 回だけ
-- AC2 REST モードで、origin の URL（https / ssh / `ssh://` / ホストの後にパスが続くプロキシの形、`.git` の有無）の末尾 2 つから owner/repo を取る。取れなければ断る（1）
+- AC2 REST モードで、origin の URL（https / ssh / `ssh://` / ホストの後にパスが続くプロキシの形、`.git` の有無）の末尾 2 つから owner/repo を取り、`GET repos/{owner}/{repo}` が返す `full_name` を以後の呼び出しと閉じる Issue の照合に使う（リネーム後の名前）。取れなければ断り（1）、URL を出すときは認証情報を取り除く
 - AC3 両モード: リポジトリを読めなければ `NOT MERGED: cannot read repository`（1）。GraphQL モードは `gh repo view` が失敗し GraphQL が通る場合で、REST は呼ばない
 - AC4 GraphQL モードは `viewerDefaultMergeMethod` のまま。REST モードは許可が 1 つならその方式でマージし、複数・0 なら断る（1）
 - AC5 両モード: チェックは PR の今の head のものを読む（`gh pr checks` と同じ）。ページ送りで全件を読む。失敗（failure・timed_out・action_required、commit status の failure・error）・キャンセルのチェックがあれば `failed checks` で断る（1）。REST モードのバケットは `gh pr checks` と同じ分け方（success→pass、skipped・neutral→skipping、cancelled→cancel、未完了と stale などその他→pending、commit status の pending→pending）

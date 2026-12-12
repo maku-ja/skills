@@ -1,94 +1,49 @@
 # Issue #4 根拠
 
-AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほかの AC はテスト `tests/issue-queue/merge.test.sh`（`gh` のスタブ `tests/issue-queue/gh`）で確かめた。テストは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はテストの `t` の第 1 引数。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
+テストは `tests/issue-queue/merge.test.sh`。`gh` をスタブ（`tests/issue-queue/gh`）に差し替え、ローカルの bare リポジトリを origin にした clone で merge.sh を実行する。スタブは REST のパスごとのファイルだけを返し、`gh repo view` などのポーセリンと GraphQL は失敗させるので、全ケースが REST で動く。
 
 ## AC と根拠
 
-| AC | 満たすコード・文書 | テストのケース・コマンド出力 |
+| AC | 満たすコード | テストのケース・観測 |
 |---|---|---|
-| AC1 | REST モードへの切り替え、各読み手の REST 分岐、`merge_pr` | `merge` [rest], `rest-reads-only-rest` |
-| AC2 | 切り替え部の `sed` と owner/repo の検査、`full_name` からの `name` と `R` | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable`, `origin-unparsable-token`, `body-renamed-repo` |
-| AC3 | 切り替え部（GraphQL の問い合わせ、`gh api "$R"`） | `repo-unreadable` [gql/rest] |
-| AC4 | 切り替え部の `viewerDefaultMergeMethod` の組み立てと `case` | `method-squash` [gql/rest], `method-rebase`, `method-gql-ignores-allowed`, `method-ambiguous`, `method-none` |
-| AC5 | `pr_checks` | `check-failed`, `check-timed-out`, `check-action-required`, `check-cancelled`, `status-failure`, `status-error`, `other-neutral-passes`, `checks-of-current-head`, `checks-paginated`, `statuses-paginated`, `checks-head-unreadable` |
-| AC6 | `pr_checks` と手順 1 | `check-pending-waits`, `status-pending-waits`, `status-required-passes`, `check-queued-timeout`, `check-other-pending-timeout`, `required-appears-later`, `required-missing-timeout`, `required-neutral-timeout`, `required-skipped-timeout`, `no-checks-timeout`, `check-reads-fail-partly`, `check-runs-unreadable` |
-| AC7 | `pr_view` と手順 2 | `closed`, `already-merged`, `draft`, `fork`, `fork-deleted`, `other-base`, `head-changed`, `pr-unreadable`, `draft-during-wait` |
-| AC8 | `pr_view` の `mergeable` と手順 2 の読み直し | `conflicting`, `mergeable-unknown-then-ok`, `mergeable-unknown-then-conflicting`, `mergeable-stays-unknown`, `mergeable-known-on-last-read`, `mergeable-known-too-late` |
-| AC9 | `pr_view` の `reviewDecision` | `changes-requested` [gql/rest], `changes-then-commented`, `changes-then-approved`, `changes-then-dismissed`, `approved-then-changes`, `commented-only`, `reviews-paginated`, `reviews-unreadable`, `many-reviews` |
-| AC10 | `unresolved_threads` | `unresolved-thread`, `no-threads`, `threads-unreadable`, `threads-unknown-shape`, `threads-unknown-field`, `threads-snake-case`, `threads-resolved-field` |
-| AC11 | `pr_view` の `closingIssuesReferences`、`closing_issues`、`issue_labels` | `closes-no-issue`, `needs-human`, `body-keywords`, `body-url`, `body-other-repo`, `body-not-keyword`, `body-every-verb`, `body-renamed-repo`, `labels-unreadable`, `body-null`, `body-pr-ref`, `body-pr-and-issue`, `body-missing-issue`, `body-only-missing-issue`, `body-deleted-issue`, `body-noisy-issue-read`, `body-noisy-pr-read`, `issue-unreadable` |
-| AC12, AC12' | 手順 3（規模、人間専用パス）、引数の検査 | `too-large`, `yolo-no-size-limit`, `level-yolo-no-size-limit`, `yolo-keeps-paths`, `yolo-and-approved` |
-| AC13 | 設定の読み込み、手順 3 の `--approved` | `approved-skips-human-checks`, `approved-no-config`, `approved-keeps-checks`, `approved-keeps-pr-state`, `approved-empty-diff`, `approved-behind-base`, `approved-binary`, `approved-no-config-waits`, `approved-no-config-no-checks`, `no-config`, `invalid-config` |
-| AC14 | 手順 3 | `behind-base`, `human-path`, `binary`, `empty-diff` |
-| AC15 | `--dry-run` の出口 | `dry-run`, `dry-run-yolo`, `dry-run-approved`, `dry-run-refuses` |
-| AC16 | `merge_pr`, `pr_state` | `merge-fails`, `merge-fails-but-merged`, `merge-result-unknown`, `merge-ok-state-unreadable` |
-| AC17 | `merge_commit`, `push_runs`, 手順 5 | `no-post-merge-runs`, `post-merge-run-fails`, `post-merge-run-waits`, `post-merge-run-timeout`, `post-merge-run-appears-later`, `runs-unreadable`, `merge-commit-missing`, `merge-commit-late` |
-| AC18 | GraphQL モードの呼び出しは変更前と同じ文字列。一時ファイルを使わない | `BASELINE` に変更前の merge.sh（origin/main 492cab6）を指定した全件実行、`no-tmpdir` |
-| AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | `grep` が 90〜94 行（切り替わる条件と 4 つの違い）を返した |
-| AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-check-timeout-first`, `changes-during-wait`, `thread-during-wait`, `needs-human-during-wait`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
-| AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | `grep` が 57 行を返した |
-| AC22 | `.github/workflows/check.yml` のテストのステップ | PR の CI の結果（下の「自動検証」） |
+| AC1 | merge.sh の切り替え、rest.sh の各関数、`merge_pr` | `merges`（PUT の引数と、REST 以外の呼び出しが最初の 2 回だけであること）、`dry-run` |
+| AC2 | rest.sh の `viewerDefaultMergeMethod` の組み立て | `two-merge-methods` |
+| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `statuses-unreadable` |
+| AC4 | `pr_view` | `already-merged`, `fork`, `mergeable-unknown`, `conflicting` |
+| AC5 | `pr_view` の `reviewDecision` | `changes-requested-by-one`, `approved-then-changes`, `changes-withdrawn`, `changes-on-second-page`, `reviews-unreadable` |
+| AC6 | `unresolved_threads` | `threads-resolved`, `thread-unresolved`, `thread-resolution-unknown`, `threads-not-a-list`, `threads-unreadable` |
+| AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`, `needs-human (...)` 3 件（`#N`・`owner/repo#N`・URL）, `closes-a-pull-request`, `issue-unreadable` |
+| AC8 | `merge_pr`, `pr_state`, `merge_commit`, `push_runs` | `merge-fails-but-merged`, `merge-fails`, `merge-result-unknown`, `post-merge-run-fails` |
+| AC9, AC10 | merge.sh の関数は変更前と同じ gh の呼び出し | 下の「変更前のテスト一式」 |
+| AC11 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書を読んで照合 |
+| AC12 | `.github/workflows/check.yml` | PR #7 の `sync` ジョブ（`gh pr checks 7`） |
 
-各ケースを実行するモードは、テストの `t` の第 2 引数にある（`$both` は gql と rest の両方で同じ期待結果を確かめる）。REST モードにだけある読み方（本文のキーワード、レビューの集計、`ccr/review_threads`、ページ送りの一部など）のケースは rest だけで実行する。
+## 実行した結果
+
+- `tests/issue-queue/merge.test.sh`: 36 passed, 0 failed（macOS、bash 5.3.9 と `/bin/bash` 3.2.57、jq 1.7.1）
+- `scripts/sync.sh --check`: 通過
+- `bash -n` を merge.sh と rest.sh に: 通過
+- 変更前のテスト一式（コミット 1145899 のテストとスタブ）を、`MERGE_SH` にこの版の merge.sh、`BASELINE` に origin/main の merge.sh を指定して 1 回実行: 206 passed, 18 failed。GraphQL モードのケースはすべて通り、出力・終了コード・gh の呼び出しが変更前と一致した。失敗した 18 件はすべて REST モードで、意図して変えた挙動にあたる
+  - 断る理由の文言が変わった: `method-ambiguous`, `method-none`, `threads-unknown-field`, `issue-unreadable`, `checks-of-current-head`
+  - PR の番号・存在しない番号・削除された Issue を飛ばさずに断る: `body-pr-ref`, `body-pr-and-issue`, `body-noisy-pr-read`, `body-missing-issue`, `body-only-missing-issue`, `body-deleted-issue`, `no-tmpdir`
+  - チェックを渡された SHA で読むので PR を読まない: `checks-head-unreadable`
+  - 解析できない origin は、gh を呼ばずに断るのではなく、空の名前の読みが失敗して断る: `origin-unparsable`, `origin-unparsable-token`
+  - この実行で `owner/repo#N` と URL の参照を拾わない版が `ship:needs-human` の Issue を見落とすと分かり（`body-keywords`, `body-url`, `body-renamed-repo`）、拾うように戻した。戻した後は `body`・`origin` を名前に含むケースだけを再実行し、上の一覧にある件だけが失敗した
+- rest.sh の読み取りの関数を GitHub の実際の API に対して実行し、merge.sh の gh 版の関数と結果を比べた。PR #7（open の Draft）・#8・#6（マージ済み）で、PR の状態、チェック、閉じる Issue とそのラベル、マージコミット、マージ後の実行が一致した。レビューのスレッドと `merge_pr` は比べていない。このリポジトリは複数のマージ方式を許可しているので、rest.sh はここでは断る。比べるときはその確かめだけを外した
+- shellcheck はこの環境に無く、実行していない
 
 ## 変異
 
-変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。44 件すべて失敗。
+rest.sh の写しに変異を 1 つずつ入れ、`MERGE_SH` で渡してテストを実行した。16 件すべてでテストが失敗した。
 
-- `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
-- commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
-- `mergeable` の `null` を MERGEABLE にする
-- fork の判定を反転する
-- レビュアーごとの最新ではなく最初のレビューで判定する、DISMISSED を数えない
-- 本文の参照から別リポジトリを除かない、PR の番号を除かない
-- スレッドの解決状態の判定を反転する、解決状態が分からないものを通す
-- 許可されたマージ方式が複数でも先頭を使う
-- `gh repo view` の失敗後の GraphQL の確かめを消す
-- マージ失敗後の状態読みで `merged` を見ない、マージコミットの読みで `merged` を見ない
-- REST のマージで `sha` を渡さない
-- origin の解析を試作の形（`https://` と `git@` だけ）に戻す
-- マージ後の実行の読みで `event=push` を外す
-- チェックを PR の今の head ではなく判定した SHA で読む
-- check run・commit status・レビューの読みから `--paginate` を外す（3 件）
-- レビューの読みの失敗を無視する
-- 存在しない Issue の番号（404）・削除された Issue（410）を飛ばさずに断る（2 件）
-- Issue の読みの答えを、エラー出力が混ざった出力全体と比べる
-- Issue の読みの答えを、行全体ではなく行の一部で見る（`grep -x` を外す）
-- Issue の読みが失敗した理由（gh のエラー）を捨てて断る
-- PR の head を読めないとき判定した SHA のチェックを読む
-- PR の状態をチェックの待ちの前に読む
-- チェックを待つ間に PR が Draft なら断る
-- `mergeable` が判定中のとき 5 回・7 回まで読む（2 件）
-- マージが成功しても状態を読み、読めなければ 2 で終わる
-- マージコミットを 1 回しか読まない
-- push の実行が現れるのを待たない
-- close / fix / resolve の活用形を一部しか拾わない
-- まだ現れていない必須チェックを、pending のチェックが無ければ待たずに断る
-- check run の読みの失敗を握りつぶす
-- ラベルの読みの失敗を無視する
-- owner/repo に API の `full_name` ではなく origin の名前を使う
-- 閉じる Issue の照合には `full_name` を使い、以後の呼び出しは origin の名前のまま送る
-- 解析できない origin の URL を認証情報ごと出す
-- レビューを jq の引数で渡す（`many-reviews` は約 1.5 MB のレビューを渡すので、Linux の 1 引数 128 KiB の上限でも macOS の引数全体 1 MiB の上限でも赤。両方で確かめた）
-
-## 変更が届く箇所
-
-- `skills/issue-queue/SKILL.md`: `merge.sh` の出力（`NOT MERGED: {理由}`）で、遅れ・競合・チェックの失敗とそれ以外を分ける。GraphQL モードの理由の文字列は変わらない（AC18）。REST モードだけの理由（`unknown merge method (REST needs exactly one allowed method)`・`cannot read the issues the PR closes`・`cannot read repository: ...`）は「それ以外の理由」にあたり、人間に残る。確かめ方: 文字列を読んで照合
-- merge.sh の手順 3（`issues=$(closing_issues) || refuse ...`）: `closing_issues` の失敗を `cannot read the issues the PR closes` にする。失敗するのは REST モードで Issue の読みが 404・410 以外で失敗したときだけ。確かめ方: `issue-unreadable` [rest]
-- merge.sh の stderr: REST モードで Issue の読みが 404・410 以外で失敗すると、gh の出力（エラーの応答本文と gh のメッセージ）を stderr に出してから断る。issue-queue の親は merge.sh の出力から断られた理由を読む。確かめ方: `issue-unreadable` [rest] が stderr に gh の `HTTP 502` があることを確かめる
-- `skills/issue-queue/SKILL.md` の承認の前の `--approved --dry-run`: `dry-run-approved` で両モードを確かめた
-- CI（`.github/workflows/check.yml`）: テストのステップを足した。ubuntu の runner で通る（下の「自動検証」）
-- `skills/merge-gate/SKILL.md`: merge.sh を呼ばない。`level` の意味の記述は merge.sh の挙動と変わらない（`level-yolo-no-size-limit`）
-
-## 自動検証
-
-- `scripts/sync.sh --check`: 通過
-- PR #7 の CI（`check.yml` の `sync` ジョブ）: head e11df0e の run 48969499916 で成功。`tests/issue-queue/merge.test.sh` のステップのログは `224 passed, 0 failed`。それより後の head の結果は `gh pr checks 7`
-- `bash -n skills/issue-queue/merge.sh`: 通過
-- `tests/issue-queue/merge.test.sh`: 224 件通過（macOS。Linux は上の CI）
-- `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
-- shellcheck はこの環境に無く、実行していない
+- レビュー: レビュアーごとの最新ではなく最初を使う、レビュアーごとに分けない、DISMISSED を数えない
+- チェック: neutral を pass にする、cancelled を fail から外す、commit status を読まない、commit status の読みの失敗を無視する
+- スレッド: 解決状態が分からないスレッドを通す、配列でない応答を通す
+- Issue: PR の番号を Issue として通す、別リポジトリの参照を数える
+- PR: fork の判定を無くす、`mergeable` の `null` を MERGEABLE にする
+- マージ: `sha` を渡さない、許可された方式が複数でも先頭を使う、マージ失敗後の状態の読みの失敗を握りつぶす
 
 ## 観測していないもの
 
-- クラウドセッションの実際の応答。この環境では `pulls/{n}/ccr/review_threads` が 404 を返す。読み方は、Issue の試作がクラウドセッションで 11 本をマージしたときのものを受け継ぎ、解決状態のフィールド名が分からないときは断る
+- クラウドセッションの実際の応答。`pulls/{n}/ccr/review_threads` の形（フィールド名、ページ送りの有無）は確かめられていない。読み方は Issue の試作がクラウドセッションで 11 本をマージしたときのものを受け継ぎ、解決済みと読めないものは断る
+- 2 ページ以上ある実際の応答と、`actions/runs` の `event=push` の絞り込み（スタブはオプションと問い合わせ文字列を見ない）

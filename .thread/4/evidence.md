@@ -12,8 +12,8 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 | AC4 | 切り替え部の `viewerDefaultMergeMethod` の組み立てと `case` | `method-squash` [gql/rest], `method-rebase`, `method-gql-ignores-allowed`, `method-ambiguous`, `method-none` |
 | AC5 | `pr_checks` | `check-failed`, `check-timed-out`, `check-action-required`, `check-cancelled`, `status-failure`, `status-error`, `other-neutral-passes`, `checks-of-current-head`, `checks-paginated`, `statuses-paginated`, `checks-head-unreadable` |
 | AC6 | `pr_checks` と手順 1 | `check-pending-waits`, `status-pending-waits`, `status-required-passes`, `check-queued-timeout`, `check-other-pending-timeout`, `required-appears-later`, `required-missing-timeout`, `required-neutral-timeout`, `required-skipped-timeout`, `no-checks-timeout`, `check-reads-fail-partly`, `check-runs-unreadable` |
-| AC7 | `pr_view` と手順 2 | `closed`, `already-merged`, `draft`, `fork`, `fork-deleted`, `other-base`, `head-changed`, `pr-unreadable` |
-| AC8 | `pr_view` の `mergeable` と手順 2 の読み直し | `conflicting`, `mergeable-unknown-then-ok`, `mergeable-unknown-then-conflicting`, `mergeable-stays-unknown` |
+| AC7 | `pr_view` と手順 2 | `closed`, `already-merged`, `draft`, `fork`, `fork-deleted`, `other-base`, `head-changed`, `pr-unreadable`, `draft-during-wait` |
+| AC8 | `pr_view` の `mergeable` と手順 2 の読み直し | `conflicting`, `mergeable-unknown-then-ok`, `mergeable-unknown-then-conflicting`, `mergeable-stays-unknown`, `mergeable-known-on-last-read`, `mergeable-known-too-late` |
 | AC9 | `pr_view` の `reviewDecision` | `changes-requested` [gql/rest], `changes-then-commented`, `changes-then-approved`, `changes-then-dismissed`, `approved-then-changes`, `commented-only`, `reviews-paginated`, `reviews-unreadable`, `many-reviews` |
 | AC10 | `unresolved_threads` | `unresolved-thread`, `no-threads`, `threads-unreadable`, `threads-unknown-shape`, `threads-unknown-field`, `threads-snake-case`, `threads-resolved-field` |
 | AC11 | `pr_view` の `closingIssuesReferences`、`closing_issues`、`issue_labels` | `closes-no-issue`, `needs-human`, `body-keywords`, `body-url`, `body-other-repo`, `body-not-keyword`, `body-every-verb`, `body-renamed-repo`, `labels-unreadable`, `body-null`, `body-pr-ref`, `body-pr-and-issue`, `body-missing-issue`, `body-only-missing-issue`, `body-deleted-issue`, `body-noisy-issue-read`, `body-noisy-pr-read`, `issue-unreadable` |
@@ -21,11 +21,11 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 | AC13 | 設定の読み込み、手順 3 の `--approved` | `approved-skips-human-checks`, `approved-no-config`, `approved-keeps-checks`, `approved-keeps-pr-state`, `approved-empty-diff`, `approved-behind-base`, `approved-binary`, `approved-no-config-waits`, `approved-no-config-no-checks`, `no-config`, `invalid-config` |
 | AC14 | 手順 3 | `behind-base`, `human-path`, `binary`, `empty-diff` |
 | AC15 | `--dry-run` の出口 | `dry-run`, `dry-run-yolo`, `dry-run-approved`, `dry-run-refuses` |
-| AC16 | `merge_pr`, `pr_state` | `merge-fails`, `merge-fails-but-merged`, `merge-result-unknown` |
-| AC17 | `merge_commit`, `push_runs`, 手順 5 | `no-post-merge-runs`, `post-merge-run-fails`, `post-merge-run-waits`, `post-merge-run-timeout`, `runs-unreadable`, `merge-commit-missing` |
+| AC16 | `merge_pr`, `pr_state` | `merge-fails`, `merge-fails-but-merged`, `merge-result-unknown`, `merge-ok-state-unreadable` |
+| AC17 | `merge_commit`, `push_runs`, 手順 5 | `no-post-merge-runs`, `post-merge-run-fails`, `post-merge-run-waits`, `post-merge-run-timeout`, `post-merge-run-appears-later`, `runs-unreadable`, `merge-commit-missing`, `merge-commit-late` |
 | AC18 | GraphQL モードの呼び出しは変更前と同じ文字列。一時ファイルを使わない | `BASELINE` に変更前の merge.sh（origin/main 492cab6）を指定した全件実行、`no-tmpdir` |
 | AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | `grep` が 90〜94 行（切り替わる条件と 4 つの違い）を返した |
-| AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
+| AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-check-timeout-first`, `changes-during-wait`, `thread-during-wait`, `needs-human-during-wait`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
 | AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | `grep` が 57 行を返した |
 | AC22 | `.github/workflows/check.yml` のテストのステップ | PR の CI の結果（下の「自動検証」） |
 
@@ -33,7 +33,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 
 ## 変異
 
-変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。37 件すべて失敗。
+変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。44 件すべて失敗。
 
 - `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
 - commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
@@ -56,6 +56,12 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 - Issue の読みの答えを、行全体ではなく行の一部で見る（`grep -x` を外す）
 - Issue の読みが失敗した理由（gh のエラー）を捨てて断る
 - PR の head を読めないとき判定した SHA のチェックを読む
+- PR の状態をチェックの待ちの前に読む
+- チェックを待つ間に PR が Draft なら断る
+- `mergeable` が判定中のとき 5 回・7 回まで読む（2 件）
+- マージが成功しても状態を読み、読めなければ 2 で終わる
+- マージコミットを 1 回しか読まない
+- push の実行が現れるのを待たない
 - close / fix / resolve の活用形を一部しか拾わない
 - まだ現れていない必須チェックを、pending のチェックが無ければ待たずに断る
 - check run の読みの失敗を握りつぶす
@@ -79,7 +85,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 - `scripts/sync.sh --check`: 通過
 - PR #7 の CI（`check.yml` の `sync` ジョブ）: head 2073088 の run 48963798547 で成功。`tests/issue-queue/merge.test.sh` のステップのログは `204 passed, 0 failed`。それより後の head の結果は `gh pr checks 7`
 - `bash -n skills/issue-queue/merge.sh`: 通過
-- `tests/issue-queue/merge.test.sh`: 204 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
+- `tests/issue-queue/merge.test.sh`: 224 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
 - shellcheck はこの環境に無く、実行していない
 

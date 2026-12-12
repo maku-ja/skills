@@ -71,7 +71,7 @@ AC:
 - AC17 両モード: マージ後の push の実行が失敗・時間切れ・読めない・マージコミットが見つからないなら 2、実行中なら終わるまで待つ、実行が無ければ `MERGED: ... (no post-merge runs)` で 0
 - AC18 GraphQL モードの出力・終了コード・`gh` の呼び出しが、変更前の merge.sh と全シナリオで一致する。例外は `gh repo view` が失敗した回の GraphQL の問い合わせ 1 回（出力と終了コードは一致）（テストを `BASELINE` に変更前の merge.sh を指定して実行して比べる）
 - AC19 `skills/issue-queue/SKILL.md` に、REST で動くときの違い（手でつないだ Issue を拾わない、許可されたマージ方式が複数だと断る、変更要求の決め方、クラウドセッション以外で GraphQL が断られるとレビュースレッドを確かめられず断る）と、REST に切り替わる条件が書かれている（観測: コマンド出力。`grep -n '切り替わるのは\|手でつないだ\|方式が 1 つ\|変更要求は\|ccr/review_threads' skills/issue-queue/SKILL.md` が 5 行を返す）
-- AC20 両モード: 複数の条件が破れているとき、merge.sh の確かめる順で最初のものを理由に断る（チェック → PR の状態 → 変更要求 → スレッド → 閉じる Issue → 遅れ → 差分）
+- AC20 両モード: 複数の条件が破れているとき、merge.sh の確かめる順で最初のものを理由に断る（チェック → PR の状態 → 変更要求 → スレッド → 閉じる Issue → 遅れ → 差分）。PR の状態から後は、チェックを待った後の状態で判断する
 - AC21 `skills/merge-gate/SKILL.md` が、GraphQL と `gh pr` が断られる環境での head と base の取り方を示す（観測: コマンド出力。`grep -n 'head.sha' skills/merge-gate/SKILL.md` が環境の事実の行を返す）
 - AC22 `.github/workflows/check.yml` が `tests/issue-queue/merge.test.sh` を実行し、PR の CI でそのステップが通る（観測: コマンド出力。`gh pr checks` と、そのジョブのログの件数行）
 

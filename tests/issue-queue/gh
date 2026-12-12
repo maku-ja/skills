@@ -10,8 +10,8 @@ mode; in rest mode each gh api call as what it asks GitHub ("GET repos/o/r/pulls
 In rest mode the stub serves these gh api options, written the ways gh parses them
 (--name value, --name=value, -X value, -Xvalue, -X=value; --paginate and --silent also
 as --name=true|false): -X/--method, -f/--raw-field, -F/--field, -H/--header (no effect),
--q/--jq, --paginate and --silent. Like gh it refuses --silent with --jq, --paginate on
-anything but GET, and a field without "=". Any other option, and a field read from a
+-q/--jq, --paginate and --silent. Like gh it refuses --silent with --jq, --paginate with
+a -X other than GET, and a field without "=". Any other option, and a field read from a
 file, fails with "stub: unexpected", which fails the test.
 """
 import json
@@ -55,18 +55,18 @@ out_opts = set()  # rest mode: the switches given (paginate, silent)
 
 
 def run_jq(obj):
+    """What jq makes of obj with the caller's filter: its exit code, stdout and stderr."""
     out = subprocess.run(["jq", "-rc", jq_filter], input=json.dumps(obj), text=True, capture_output=True)
-    if out.returncode:
-        sys.stderr.write(out.stderr)
-        sys.exit(1)
-    return out.stdout
+    return out.returncode, out.stdout, out.stderr
 
 
 def emit(obj, code=0):
     global jq_filter
     if mode == "gql":
         jq_filter = opt("--jq")
-    text = json.dumps(obj) + "\n" if jq_filter is None else run_jq(obj)
+    failed, text, err = (0, json.dumps(obj) + "\n", "") if jq_filter is None else run_jq(obj)
+    if failed:
+        fail(err, 1)
     if "silent" not in out_opts:
         sys.stdout.write(text)
     sys.exit(code)
@@ -74,7 +74,10 @@ def emit(obj, code=0):
 
 def answers_with(obj, *alts):
     """Whether the caller's answer from obj differs from its answer from any of alts."""
-    return jq_filter is None or any(run_jq(obj) != run_jq(alt) for alt in alts)
+    if jq_filter is None:
+        return True
+    answer = run_jq(obj)
+    return any(run_jq(alt) != answer for alt in alts)
 
 
 def page(items):
@@ -87,6 +90,11 @@ def fail(msg, code=1):
     sys.exit(code)
 
 
+if int(flag("checks") or 0) >= len(sc["checks"]):
+    # "later" overrides the scenario once its last checks have come, as when someone
+    # edits the PR while merge.sh waits for the checks.
+    later = sc.get("later", {})
+    sc.update(later, pr=dict(sc["pr"], **later.get("pr", {})))
 pr = sc["pr"]
 full_name = sc.get("full_name", "o/r")  # the repository's current name; origin says o/r
 merged = flag("merged") is not None
@@ -94,6 +102,11 @@ merged = flag("merged") is not None
 
 def state():
     return "MERGED" if merged else pr["state"]
+
+
+def merge_commit():
+    """The merge commit: none before the merge and for the first "msha_late" reads after it."""
+    return step("msha", [None] * sc.get("msha_late", 0) + [sc["msha"]]) if merged else None
 
 
 def fails(what):
@@ -142,7 +155,8 @@ if mode == "gql":
             fails("state")
             emit({"state": state()})
         if fields == "mergeCommit":
-            emit({"mergeCommit": {"oid": sc["msha"]} if merged and sc["msha"] else None})
+            oid = merge_commit()
+            emit({"mergeCommit": {"oid": oid} if oid else None})
         fails("pr")
         emit({"state": state(), "isDraft": pr["draft"], "isCrossRepository": pr["cross"],
               "baseRefName": pr["base"], "headRefOid": pr["head"],
@@ -196,7 +210,7 @@ while i < len(args):
             value, i = args[i], i + 1
         kind = takes[name]
         if kind == "method":
-            method = value
+            method = value.upper()
         elif kind in ("raw", "typed"):
             if "=" not in value:
                 fail('invalid key: "%s"' % value)
@@ -220,9 +234,9 @@ if endpoint == "graphql":
     query = next((f.split("=", 1)[1] for f in fields if f.startswith("query=")), "")
     log("GRAPHQL " + re.sub(r"\s+", "", query))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-method = method or ("POST" if fields else "GET")
-if "paginate" in out_opts and method != "GET":
+if "paginate" in out_opts and method not in (None, "GET"):
     fail("the `--paginate` option is not supported for non-GET requests")
+method = method or ("POST" if fields else "GET")
 path, _, query = (endpoint or "").partition("?")
 if method == "GET":
     query = "&".join(filter(None, [query] + fields))  # where gh puts the fields of a GET
@@ -279,19 +293,19 @@ if rest == "/pulls/" + sc["number"]:
                      {"full_name": "fork/r" if pr["cross"] else full_name}},
             "base": {"ref": pr["base"], "repo": {"full_name": full_name}},
             "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[pr["mergeable"][-1]],
-            "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]}
+            "merge_commit_sha": merge_commit(), "body": pr["body"]}
     # gh reads the PR's head, its state and the PR itself with different commands; REST
-    # reads them all here. Tell them apart by what the caller gets: an answer that needs
-    # only the head's SHA is the "head" read. The whole body could serve either; it is
+    # reads them all here. Tell them apart by what the caller gets: an answer that depends
+    # on nothing but .head is the "head" read. The whole body could serve either; it is
     # the "head" read until checks are read. After a failed merge, any is the "state" read.
-    other = dict(body, state="open" if body["state"] == "closed" else "closed", merged=not body["merged"],
-                 draft=not body["draft"], head={"sha": pr["head"], "repo": {"full_name": "other/r"}},
-                 base={"ref": "other", "repo": {"full_name": "another/r"}}, mergeable=not body["mergeable"],
-                 merge_commit_sha="0" * 40, body="other")
+    others = {"state": ["open", "closed"], "merged": [True, False], "draft": [True, False],
+              "base": [{"ref": "other", "repo": {"full_name": "another/r"}}], "mergeable": [True, False, None],
+              "merge_commit_sha": [None, "0" * 40], "body": [None, "other"]}
+    others = [dict(body, **{k: v}) for k, vs in others.items() for v in vs if v != body[k]]
     if flag("merge-failed"):
         fails("state")
     elif not flag("merge-requested"):
-        if not answers_with(body, other) or (jq_filter is None and flag("checks-now") is None):
+        if not answers_with(body, *others) or (jq_filter is None and flag("checks-now") is None):
             fails("head")
         else:
             fails("pr")

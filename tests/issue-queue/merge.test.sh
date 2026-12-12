@@ -70,7 +70,7 @@ run() {
   local fx=$1 script=$2
   shift 2
   rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs \
-    "$fx"/served "$fx"/merge-requested "$fx"/merge-failed
+    "$fx"/served "$fx"/msha "$fx"/merge-requested "$fx"/merge-failed
   # shellcheck disable=SC2086 # case_env holds NAME=VALUE words for env, split on purpose
   out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
@@ -128,6 +128,7 @@ t no-post-merge-runs "$both" default '{"runs":[[]]}' "" 0 "^MERGED: $msha \(no p
 t post-merge-run-fails "$both" default '{"runs":[[{"status":"completed","conclusion":"failure","workflowName":"ci"}]]}' "" 2 "^MERGED, CHECK FAILED: $msha: ci=failure$"
 t post-merge-run-waits "$both" default '{"runs":[[{"status":"in_progress","conclusion":null,"workflowName":"ci"}],[{"status":"completed","conclusion":"success","workflowName":"ci"}]]}' "" 0 "$merged"
 t post-merge-run-timeout "$both" default '{"runs":[[{"status":"in_progress","conclusion":null,"workflowName":"ci"}]]}' "" 2 "runs did not finish in time$"
+case_env=MERGE_APPEAR=1 t post-merge-run-appears-later "$both" default '{"runs":[[],[{"status":"completed","conclusion":"success","workflowName":"ci"}]]}' "" 0 "$merged"
 t merge-fails "$both" default '{"merge":"fail"}' "" 1 "^NOT MERGED: gh pr merge failed$"
 t merge-fails-but-merged "$both" default '{"merge":"fail-but-merged"}' "" 0 "$merged"
 
@@ -178,6 +179,8 @@ t conflicting "$both" default '{"pr":{"mergeable":["CONFLICTING"]}}' "" 1 "^NOT 
 t mergeable-unknown-then-ok "$both" default '{"pr":{"mergeable":["UNKNOWN","UNKNOWN","MERGEABLE"]}}' "" 0 "$merged"
 t mergeable-unknown-then-conflicting "$both" default '{"pr":{"mergeable":["UNKNOWN","CONFLICTING"]}}' "" 1 "not mergeable: CONFLICTING$"
 t mergeable-stays-unknown "$both" default '{"pr":{"mergeable":["UNKNOWN"]}}' "" 1 "not mergeable: UNKNOWN$"
+t mergeable-known-on-last-read "$both" default '{"pr":{"mergeable":["UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","MERGEABLE"]}}' "" 0 "$merged"
+t mergeable-known-too-late "$both" default '{"pr":{"mergeable":["UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","UNKNOWN","MERGEABLE"]}}' "" 1 "not mergeable: UNKNOWN$"
 
 # Reviews
 t changes-requested "$both" default '{"pr":{"reviewDecision":"CHANGES_REQUESTED"},"reviews":[["bob","APPROVED"],["alice","CHANGES_REQUESTED"]]}' "" 1 "^NOT MERGED: changes requested$"
@@ -208,6 +211,12 @@ t body-every-verb "rest" default '{"pr":{"body":"close #11, closes #12, closed #
 t body-renamed-repo "rest" default '{"full_name":"new/r","pr":{"body":"Closes new/r#6, closes o/r#5"},"issues":{"6":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 t body-null "rest" default '{"pr":{"body":null}}' "" 1 "^NOT MERGED: PR closes no issue$"
 
+# What changes while merge.sh waits for the checks counts: it is read after the wait.
+t draft-during-wait "$both" default '{"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]],"later":{"pr":{"draft":true}}}' "" 1 "PR is a draft$"
+t changes-during-wait "$both" default '{"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]],"later":{"pr":{"reviewDecision":"CHANGES_REQUESTED"},"reviews":[["a","CHANGES_REQUESTED"]]}}' "" 1 "changes requested$"
+t thread-during-wait "$both" default '{"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]],"later":{"threads":[false]}}' "" 1 "unresolved review threads$"
+t needs-human-during-wait "$both" default '{"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]],"later":{"issues":{"5":["ship:needs-human"]}}}' "" 1 "issue #5 has ship:needs-human$"
+
 # Config, size, paths and levels
 t no-config "$both" noconfig '{}' "" 1 "^NOT MERGED: no .claude/auto-merge.json on main$"
 t behind-base "$both" behind '{}' "" 1 "^NOT MERGED: head is 1 commits behind main$"
@@ -233,6 +242,7 @@ t approved-no-config-no-checks "$both" noconfig '{"checks":[[]]}' "--approved" 0
 
 # Order: with several failing conditions, the first one in merge.sh's order is reported.
 t order-checks-first "$both" big '{"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"failure"}]],"pr":{"draft":true,"reviewDecision":"CHANGES_REQUESTED"},"reviews":[["a","CHANGES_REQUESTED"]],"threads":[false]}' "" 1 "failed checks: test$"
+t order-check-timeout-first "$both" default '{"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}]],"pr":{"draft":true}}' "" 1 "checks not passed in time: test$"
 t order-state-before-reviews "$both" big '{"pr":{"draft":true,"mergeable":["CONFLICTING"],"reviewDecision":"CHANGES_REQUESTED"},"reviews":[["a","CHANGES_REQUESTED"]],"threads":[false]}' "" 1 "PR is a draft$"
 t order-reviews-before-threads "$both" big '{"pr":{"reviewDecision":"CHANGES_REQUESTED","closing":[],"body":""},"reviews":[["a","CHANGES_REQUESTED"]],"threads":[false]}' "" 1 "changes requested$"
 t order-threads-before-issues "$both" big '{"pr":{"closing":[],"body":""},"threads":[false]}' "" 1 "unresolved review threads$"
@@ -246,7 +256,9 @@ t labels-unreadable "rest" default '{"fail":["labels"]}' "" 1 "^NOT MERGED: cann
 t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read the issues the PR closes$" "" "" "HTTP 502"
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"
 t merge-result-unknown "$both" default '{"merge":"fail","fail":["state"]}' "" 2 "^MERGED, CHECK FAILED: merge result unknown$"
+t merge-ok-state-unreadable "$both" default '{"fail":["state"]}' "" 0 "$merged"
 t merge-commit-missing "$both" default '{"msha":null}' "" 2 "^MERGED, CHECK FAILED: merge commit not found$"
+t merge-commit-late "$both" default '{"msha_late":1}' "" 0 "$merged"
 t body-missing-issue "rest" default '{"pr":{"body":"Fixes #99, closes #5"},"missing":[99]}' "" 0 "$merged"
 t body-only-missing-issue "rest" default '{"pr":{"body":"Fixes #99"},"missing":[99]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-deleted-issue "rest" default '{"pr":{"body":"Fixes #98, closes #5"},"deleted":[98]}' "" 0 "$merged"

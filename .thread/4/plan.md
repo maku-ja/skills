@@ -50,17 +50,17 @@ GitHub の GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ�
 
 AC:
 
-- AC1 REST モード: ポーセリンと GraphQL が 403 を返すスタブで、条件がそろった PR を `PUT pulls/{n}/merge`（`merge_method` と判定した `sha`）でマージし、`MERGED: {マージコミット} (1 runs passed)` と終了コード 0。GraphQL・ポーセリンの呼び出しは最初の `gh repo view` だけ
+- AC1 REST モード: ポーセリンと GraphQL が 403 を返すスタブで、条件がそろった PR を `PUT pulls/{n}/merge`（`merge_method` と判定した `sha`）でマージし、`MERGED: {マージコミット} (1 runs passed)` と終了コード 0。GraphQL・ポーセリンの呼び出しは最初の `gh repo view` と、それに続く GraphQL の問い合わせ（`{viewer{login}}`）1 回だけ
 - AC2 REST モードで、origin の URL（https / ssh / `ssh://` / ホストの後にパスが続くプロキシの形、`.git` の有無）の末尾 2 つから owner/repo を取る。取れなければ断る（1）
 - AC3 両モード: リポジトリを読めなければ `NOT MERGED: cannot read repository`（1）。GraphQL モードは `gh repo view` が失敗し GraphQL が通る場合で、REST は呼ばない
 - AC4 GraphQL モードは `viewerDefaultMergeMethod` のまま。REST モードは許可が 1 つならその方式でマージし、複数・0 なら断る（1）
-- AC5 両モード: 失敗（failure・timed_out・action_required、commit status の failure・error）・キャンセルのチェックがあれば `failed checks` で断る（1）。REST モードのバケットは `gh pr checks` と同じ分け方（success→pass、skipped・neutral→skipping、cancelled→cancel、未完了と stale などその他→pending、commit status の pending→pending）
+- AC5 両モード: チェックは PR の今の head のものを読む（`gh pr checks` と同じ）。ページ送りで全件を読む。失敗（failure・timed_out・action_required、commit status の failure・error）・キャンセルのチェックがあれば `failed checks` で断る（1）。REST モードのバケットは `gh pr checks` と同じ分け方（success→pass、skipped・neutral→skipping、cancelled→cancel、未完了と stale などその他→pending、commit status の pending→pending）
 - AC6 両モード: 必須チェックが pass になるまで待ち、pass になれば進む。pending が残る・必須チェックが現れない・必須チェックが skipping のまま時間切れなら断る（1）
 - AC7 両モード: closed・merged・Draft・fork・base 違い・head 違いをそれぞれ断る（1）
 - AC8 両モード: mergeable が判定中（GraphQL `UNKNOWN` / REST `null`）なら読み直し、確定後に MERGEABLE なら進み、CONFLICTING（REST `false`）なら `not mergeable: CONFLICTING` で断る（1）。6 回読んでも判定中なら `not mergeable: UNKNOWN`（1）
-- AC9 両モード: 変更要求があれば `changes requested` で断る（1）。REST モードはレビュアーごとの最新の APPROVED / CHANGES_REQUESTED / DISMISSED で決め、後から APPROVED・DISMISSED されたもの、COMMENTED だけのものでは断らない
+- AC9 両モード: 変更要求があれば `changes requested` で断る（1）。REST モードはページ送りで全件を読み、レビュアーごとの最新の APPROVED / CHANGES_REQUESTED / DISMISSED で決め、後から APPROVED・DISMISSED されたもの、COMMENTED だけのものでは断らない
 - AC10 両モード: 未解決のスレッドがあれば断り（1）、無ければ進む。REST モードは `ccr/review_threads` の配列の各要素の `isResolved` / `is_resolved` / `resolved` を読み、読めない・配列でない・解決状態が真偽値で無いときは `cannot read review threads` で断る（1）
-- AC11 両モード: 閉じる Issue が無ければ `PR closes no issue`、`ship:needs-human` があれば断る（1）、Issue を読めなければ断る（1）。REST モードは本文の close / fix / resolve の各活用形（`#N`・`owner/repo#N`・Issue の URL）を拾い、別リポジトリの参照・`Refs #N`・PR の番号は拾わない
+- AC11 両モード: 閉じる Issue が無ければ `PR closes no issue`、`ship:needs-human` があれば断る（1）、Issue を読めなければ断る（1）。REST モードは本文の close / fix / resolve の各活用形（`#N`・`owner/repo#N`・Issue の URL）を拾い、別リポジトリの参照・`Refs #N`・PR の番号・存在しない番号は拾わない
 - AC12 両モード: 規模超過は断り（1）、`--yolo` なら同じ PR をマージする（0）
 - AC12' 両モード: 設定の `level` が `yolo` なら規模超過でもマージする（0）。`--yolo` でも人間専用パスは断る（1）。`--yolo --approved` は断る（1）
 - AC13 両モード: `--approved` は設定なし・閉じる Issue なし・規模超過・人間専用パス・遅れ・バイナリ・空の差分でもマージする（0）。設定なしの `--approved` は PR に出ているチェックがすべて通るまで待ち、失敗・時間切れは断る（1）。`--approved` 以外は設定なし・正しくない設定で断る（1）

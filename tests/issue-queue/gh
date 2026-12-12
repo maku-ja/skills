@@ -51,6 +51,11 @@ def emit(obj, code=0):
     sys.exit(code)
 
 
+def page(items):
+    """Without --paginate only the first page comes back; "page_size" sets its length."""
+    return items if "--paginate" in args else items[:sc.get("page_size", 100)]
+
+
 def fail(msg, code=1):
     sys.stderr.write(msg + "\n")
     sys.exit(code)
@@ -149,19 +154,22 @@ if rest == "":
           "allow_squash_merge": "SQUASH" in methods, "allow_rebase_merge": "REBASE" in methods})
 if re.fullmatch(r"/commits/[0-9a-f]{40}/check-runs", rest):
     checks = step("checks", sc["checks"])
+    if rest.split("/")[2] != pr["head"]:
+        # Another commit than the PR's head: its own checks, all passed.
+        checks = [{"kind": "run", "name": "test", "status": "completed", "conclusion": "success"}]
     flag("checks-now", json.dumps(checks))
     runs = [{"name": c["name"], "status": c["status"], "conclusion": c.get("conclusion")}
             for c in checks if c["kind"] == "run"]
     if "filter=latest" not in query:
         # Without filter=latest, earlier runs of the same checks come back too.
         runs += [dict(r, status="completed", conclusion="failure") for r in runs]
-    emit({"check_runs": runs})
+    emit({"check_runs": page(runs)})
 if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
     fails("status")
     checks = json.loads(flag("checks-now"))
-    emit({"statuses": [{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"]})
+    emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    fails("state" if opt("--jq") else "pr")
+    fails("state" if "merged" in (opt("--jq") or "") else "pr" if not opt("--jq") else "")
     mergeable = pr["mergeable"][-1] if opt("--jq") else step("mergeable", pr["mergeable"])
     st = state()
     emit({"state": "open" if st == "OPEN" else "closed", "merged": st == "MERGED", "draft": pr["draft"],
@@ -171,7 +179,8 @@ if rest == "/pulls/" + sc["number"]:
           "mergeable": {"MERGEABLE": True, "CONFLICTING": False, "UNKNOWN": None}[mergeable],
           "merge_commit_sha": sc["msha"] if merged else None, "body": pr["body"]})
 if rest == "/pulls/%s/reviews" % sc["number"]:
-    emit([{"user": {"login": r[0]}, "state": r[1]} for r in sc["reviews"]])
+    fails("reviews")
+    emit(page([{"user": {"login": r[0]}, "state": r[1]} for r in sc["reviews"]]))
 if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
     raw = sc.get("rest_threads")
     if raw == "fail":
@@ -180,6 +189,8 @@ if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
 if re.fullmatch(r"/issues/\d+", rest):
     fails("issue")
     n = rest.split("/")[-1]
+    if int(n) in sc.get("missing", []):
+        fail("gh: Not Found (HTTP 404)")
     body = {"number": int(n), "labels": [{"name": l} for l in sc["issues"].get(n, [])]}
     if int(n) in sc.get("prs", []):
         body["pull_request"] = {"url": "x"}

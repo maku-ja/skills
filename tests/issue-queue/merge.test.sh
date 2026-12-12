@@ -56,13 +56,13 @@ make_repo() {
 
 # scenario <mode> <head> <override-json>: the default scenario with the override merged in.
 scenario() {
-  jq -n --arg mode "$1" --arg head "$2" --arg msha "$msha" --argjson o "$3" '{
+  jq --arg mode "$1" --arg head "$2" --arg msha "$msha" '. as $o | {
     mode: $mode, number: "7", msha: $msha, methods: ["MERGE"], default_method: "MERGE",
     checks: [[{kind: "run", name: "test", status: "completed", conclusion: "success"}]],
     pr: {state: "OPEN", draft: false, cross: false, base: "main", head: $head, mergeable: ["MERGEABLE"],
          reviewDecision: null, closing: [5], body: "Fix the thing.\n\nCloses #5"},
     reviews: [], threads: [true], issues: {"5": ["bug"]}, merge: "ok",
-    runs: [[{status: "completed", conclusion: "success", workflowName: "ci"}]]} * $o'
+    runs: [[{status: "completed", conclusion: "success", workflowName: "ci"}]]} * $o' <<<"$3"
 }
 
 # run <dir> <script> <args...>: runs a merge.sh in the clone; sets out, code and calls.
@@ -153,6 +153,9 @@ t required-neutral-timeout "$both" default '{"checks":[[{"kind":"run","name":"te
 t required-skipped-timeout "$both" default '{"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"skipped"}]]}' "" 1 "checks not passed in time: test$"
 t other-neutral-passes "$both" default '{"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"run","name":"x","status":"completed","conclusion":"neutral"}]]}' "" 0 "$merged"
 t check-reads-fail-partly "rest" default '{"fail":["status"]}' "" 1 "checks not passed in time: test$"
+t checks-of-current-head "$both" default '{"pr":{"head":"2222222222222222222222222222222222222222"},"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"failure"}]]}' "" 1 "^NOT MERGED: failed checks: test$"
+t checks-paginated "$both" default '{"page_size":1,"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"run","name":"lint","status":"completed","conclusion":"failure"}]]}' "" 1 "failed checks: lint$"
+t statuses-paginated "$both" default '{"page_size":1,"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"status","name":"a","state":"success"},{"kind":"status","name":"b","state":"failure"}]]}' "" 1 "failed checks: b$"
 t no-checks-timeout "$both" default '{"checks":[[]]}' "" 1 "checks not passed in time: test$"
 
 # PR state
@@ -174,6 +177,9 @@ t changes-then-commented "rest" default '{"reviews":[["alice","CHANGES_REQUESTED
 t changes-then-approved "rest" default '{"reviews":[["alice","CHANGES_REQUESTED"],["alice","APPROVED"]]}' "" 0 "$merged"
 t changes-then-dismissed "rest" default '{"reviews":[["alice","CHANGES_REQUESTED"],["alice","DISMISSED"]]}' "" 0 "$merged"
 t approved-then-changes "rest" default '{"reviews":[["alice","APPROVED"],["alice","CHANGES_REQUESTED"]]}' "" 1 "changes requested$"
+t reviews-paginated "rest" default '{"page_size":1,"reviews":[["bob","APPROVED"],["alice","CHANGES_REQUESTED"]]}' "" 1 "changes requested$"
+t reviews-unreadable "rest" default '{"fail":["reviews"]}' "" 1 "^NOT MERGED: cannot read PR$"
+t many-reviews "rest" default "{\"reviews\":$(jq -nc '[range(3000) | ["reviewer-with-a-long-login-name-\(.)", "COMMENTED"]]')}" "" 0 "$merged"
 t commented-only "rest" default '{"reviews":[["alice","COMMENTED"]]}' "" 0 "$merged"
 t unresolved-thread "$both" default '{"threads":[true,false]}' "" 1 "^NOT MERGED: unresolved review threads$"
 t no-threads "$both" default '{"threads":[]}' "" 0 "$merged"
@@ -230,6 +236,8 @@ t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"
 t merge-result-unknown "$both" default '{"merge":"fail","fail":["state"]}' "" 2 "^MERGED, CHECK FAILED: merge result unknown$"
 t merge-commit-missing "$both" default '{"msha":null}' "" 2 "^MERGED, CHECK FAILED: merge commit not found$"
+t body-missing-issue "rest" default '{"pr":{"body":"Fixes #99, closes #5"},"missing":[99]}' "" 0 "$merged"
+t body-only-missing-issue "rest" default '{"pr":{"body":"Fixes #99"},"missing":[99]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-pr-ref "rest" default '{"pr":{"body":"Closes #12"},"prs":[12]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-pr-and-issue "rest" default '{"pr":{"body":"Closes #12, closes #6"},"prs":[12],"issues":{"6":["ship:needs-human"],"12":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 

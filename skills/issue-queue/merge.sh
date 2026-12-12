@@ -72,17 +72,19 @@ case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
   *) refuse "unknown merge method${rest:+ (REST needs exactly one allowed method)}" ;;
 esac
 
-# gh pr checks --json name,bucket. Buckets as gh sorts them; failures read as no checks.
+# gh pr checks --json name,bucket: the checks of the PR's current head. Buckets as gh
+# sorts them; failures read as no checks.
 pr_checks() {
   if [ -z "$rest" ]; then
     # gh exits non-zero for pending or failed checks; the JSON is what counts.
     gh pr checks "$pr" --json name,bucket 2>/dev/null
     return
   fi
-  local runs statuses
-  runs=$(gh api --paginate "$R/commits/$sha/check-runs?filter=latest&per_page=100" \
+  local head runs statuses
+  head=$(gh api "$R/pulls/$pr" --jq .head.sha 2>/dev/null) \
+    && runs=$(gh api --paginate "$R/commits/$head/check-runs?filter=latest&per_page=100" \
     --jq '.check_runs[] | {name, state: (if .status == "completed" then .conclusion else .status end)}' 2>/dev/null) \
-    && statuses=$(gh api --paginate "$R/commits/$sha/status?per_page=100" \
+    && statuses=$(gh api --paginate "$R/commits/$head/status?per_page=100" \
       --jq '.statuses[] | {name: .context, state}' 2>/dev/null) \
     || return
   jq -s 'map({name, bucket: ((.state // "") | ascii_upcase
@@ -105,7 +107,7 @@ pr_view() {
   # reviewDecision: some reviewer's latest decisive review requests changes.
   # closingIssuesReferences: issue numbers after closing keywords in the body that point
   # at this repository; closing_issues drops the pull requests among them.
-  jq --arg name "$name" --argjson reviews "$(jq -s . <<<"$reviews")" '{
+  jq -n --arg name "$name" 'input as $pr | [inputs] as $reviews | $pr | {
     state: (if .merged then "MERGED" else .state | ascii_upcase end),
     isDraft: .draft,
     isCrossRepository: (.head.repo.full_name != .base.repo.full_name),
@@ -118,7 +120,7 @@ pr_view() {
     closingIssuesReferences: ([(.body // "")
       | scan("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +(?:#|([\\w.-]+/[\\w.-]+)#|https://github\\.com/([\\w.-]+/[\\w.-]+)/issues/)([0-9]+)\\b")
       | select((.[0] // .[1] // $name | ascii_downcase) == ($name | ascii_downcase)) | .[2] | tonumber]
-      | unique | map({number: .}))}' <<<"$view"
+      | unique | map({number: .}))}' <<<"$view"$'\n'"$reviews"
 }
 
 # The numbers of the issues the PR closes, from the view pr_view returned.
@@ -126,7 +128,11 @@ closing_issues() {
   local n kind
   for n in $(jq -r '.closingIssuesReferences[].number' <<<"$view"); do
     if [ -n "$rest" ]; then
-      kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end') || return
+      # Like closingIssuesReferences, skip numbers that are pull requests or no issue.
+      if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>&1); then
+        [[ "$kind" == *"(HTTP 404)"* ]] || { echo "$kind" >&2; return 1; }
+        continue
+      fi
       [ "$kind" = issue ] || continue
     fi
     echo "$n"

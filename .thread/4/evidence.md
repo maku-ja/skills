@@ -24,9 +24,9 @@
 | AC16 | `merge_pr`, `pr_state` | `merge-fails`, `merge-fails-but-merged`, `merge-result-unknown` |
 | AC17 | `merge_commit`, `push_runs`, 手順 5 | `no-post-merge-runs`, `post-merge-run-fails`, `post-merge-run-waits`, `post-merge-run-timeout`, `runs-unreadable`, `merge-commit-missing` |
 | AC18 | GraphQL モードの呼び出しは変更前と同じ文字列。一時ファイルを使わない | `BASELINE` に変更前の merge.sh（origin/main 492cab6）を指定した全件実行、`no-tmpdir` |
-| AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書 |
+| AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | `grep` が 90〜94 行（切り替わる条件と 4 つの違い）を返した |
 | AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
-| AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | 文書 |
+| AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | `grep` が 57 行を返した |
 | AC22 | — | `git diff origin/main...HEAD --stat` の出力が `.thread/4/`・`skills/issue-queue/`・`skills/merge-gate/` の 6 ファイルだけ |
 
 「両モード」の AC のケースは、上の表で [rest] などの注記が無いものは gql と rest の両方で同じ期待結果を確かめる。

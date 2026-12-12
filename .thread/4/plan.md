@@ -10,7 +10,7 @@ GitHub の GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ�
 
 ## 要求の項目と AC
 
-観測方法は、AC19・AC21（文書を読む）と AC22（`git diff` の出力）を除いて、リポジトリの外に置いた検証用のハーネス（`gh` をスタブに差し替え、ローカルの bare リポジトリを origin にして merge.sh を実行する）のコマンド出力。ハーネスをリポジトリに置かない理由は「ユーザーの答え」。「両モード」の AC は GraphQL モードと REST モードの両方で同じ期待結果を確かめる。
+観測方法はすべてコマンド出力。AC19・AC21 は `grep` の出力、AC22 は `git diff` の出力、ほかはリポジトリの外に置いた検証用のハーネス（`gh` をスタブに差し替え、ローカルの bare リポジトリを origin にして merge.sh を実行する）の出力。ハーネスをリポジトリに置かない理由は「ユーザーの答え」。「両モード」の AC は GraphQL モードと REST モードの両方で同じ期待結果を確かめる。
 
 | 要求の項目（Issue の文） | AC |
 |---|---|
@@ -70,9 +70,9 @@ AC:
 - AC16 両モード: マージが失敗しマージ済みでなければ断る（1）、失敗を返したがマージ済みなら続ける、状態を読めなければ `merge result unknown`（2）
 - AC17 両モード: マージ後の push の実行が失敗・時間切れ・読めない・マージコミットが見つからないなら 2、実行中なら終わるまで待つ、実行が無ければ `MERGED: ... (no post-merge runs)` で 0
 - AC18 GraphQL モードの出力・終了コード・`gh` の呼び出しが、変更前の merge.sh と全シナリオで一致する。例外は `gh repo view` が失敗した回の GraphQL の問い合わせ 1 回（出力と終了コードは一致）（ハーネスを `BASELINE` に変更前の merge.sh を指定して実行して比べる）
-- AC19 `skills/issue-queue/SKILL.md` に、REST で動くときの違い（手でつないだ Issue を拾わない、許可されたマージ方式が複数だと断る、変更要求の決め方、クラウドセッション以外で GraphQL が断られるとレビュースレッドを確かめられず断る）と、REST に切り替わる条件が書かれている（観測: 文書を読む）
+- AC19 `skills/issue-queue/SKILL.md` に、REST で動くときの違い（手でつないだ Issue を拾わない、許可されたマージ方式が複数だと断る、変更要求の決め方、クラウドセッション以外で GraphQL が断られるとレビュースレッドを確かめられず断る）と、REST に切り替わる条件が書かれている（観測: コマンド出力。`grep -n '切り替わるのは\|手でつないだ\|方式が 1 つ\|変更要求は\|ccr/review_threads' skills/issue-queue/SKILL.md` が 5 行を返す）
 - AC20 両モード: 複数の条件が破れているとき、merge.sh の確かめる順で最初のものを理由に断る（チェック → PR の状態 → 変更要求 → スレッド → 閉じる Issue → 遅れ → 差分）
-- AC21 `skills/merge-gate/SKILL.md` が、GraphQL と `gh pr` が断られる環境での head と base の取り方を示す（観測: 文書を読む）
+- AC21 `skills/merge-gate/SKILL.md` が、GraphQL と `gh pr` が断られる環境での head と base の取り方を示す（観測: コマンド出力。`grep -n 'head.sha' skills/merge-gate/SKILL.md` が環境の事実の行を返す）
 - AC22 差分（`git diff origin/main...HEAD --stat`）に、テストのファイルと CI・README の変更が無い（観測: コマンド出力）
 
 ## 画面の文言

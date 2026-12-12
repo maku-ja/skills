@@ -5,10 +5,13 @@ Serves one scenario ($FX/scenario.json) the way GitHub would, in one of two mode
 gql answers the gh porcelain and GraphQL; rest refuses them with HTTP 403 and answers
 REST calls through gh api only. Every call is appended to $FX/calls.log: as given in gql
 mode; in rest mode each gh api call as what it asks GitHub ("GET repos/o/r/pulls/7",
-"PUT repos/o/r/pulls/7/merge merge_method=merge sha=...", "GRAPHQL <query>"). In rest
-mode the stub takes gh api's options in any order and form (--opt value, --opt=value,
--Xvalue) and answers what GitHub would, but fails with "stub: unexpected" (which fails
-the test) for --template, whose Go templates it does not render.
+"PUT repos/o/r/pulls/7/merge merge_method=merge sha=...", "GRAPHQL <query>").
+
+In rest mode the stub serves these gh api options, written the ways gh parses them
+(--name value, --name=value, -X value, -Xvalue, -X=value; --paginate and --silent also
+as --name=true|false): -X/--method, -f/--raw-field, -F/--field, -H/--header, -q/--jq,
+--input, --paginate and --silent. Combinations gh refuses fail as gh fails them. Any
+other option fails with "stub: unexpected", which fails the test.
 """
 import json
 import os
@@ -47,7 +50,7 @@ def opt(name):
 
 
 jq_filter = None  # rest mode sets it from --jq / -q
-out_opts = set()  # rest mode: the output switches given (silent, include, slurp)
+out_opts = set()  # rest mode: the switches given (paginate, silent)
 
 
 def run_jq(obj):
@@ -62,11 +65,7 @@ def emit(obj, code=0):
     global jq_filter
     if mode == "gql":
         jq_filter = opt("--jq")
-    if "slurp" in out_opts:
-        obj = [obj]  # gh api --paginate --slurp: the pages as one array
     text = json.dumps(obj) + "\n" if jq_filter is None else run_jq(obj)
-    if "include" in out_opts:
-        text = "HTTP/2.0 200 OK\nContent-Type: application/json\n\n" + text
     if "silent" not in out_opts:
         sys.stdout.write(text)
     sys.exit(code)
@@ -79,7 +78,7 @@ def answers_with(obj, *alts):
 
 def page(items):
     """Without --paginate only the first page comes back; "page_size" sets its length."""
-    return items if "paginate" in out_opts or "--paginate" in args else items[:sc.get("page_size", 100)]
+    return items if "paginate" in out_opts else items[:sc.get("page_size", 100)]
 
 
 def fail(msg, code=1):
@@ -170,13 +169,11 @@ if mode == "gql":
 if args[0] != "api":
     log(" ".join(args))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-# gh api's options: those that take a value, and switches.
-takes = {"-X": "method", "--method": "method", "-f": "field", "--raw-field": "field", "-F": "field",
-         "--field": "field", "-H": "ignore", "--header": "ignore", "-q": "jq", "--jq": "jq",
-         "-t": "template", "--template": "template", "--input": "input", "-p": "ignore",
-         "--preview": "ignore", "--hostname": "ignore", "--cache": "ignore"}
-switches = {"--paginate": "paginate", "--slurp": "slurp", "--silent": "silent", "-i": "include",
-            "--include": "include", "--verbose": "ignore"}
+# The gh api options the stub serves: those that take a value, and switches.
+takes = {"-X": "method", "--method": "method", "-f": "raw", "--raw-field": "raw", "-F": "typed",
+         "--field": "typed", "-H": "header", "--header": "header", "-q": "jq", "--jq": "jq",
+         "--input": "input"}
+switches = {"--paginate": "paginate", "--silent": "silent"}
 
 
 def unexpected(what):
@@ -184,49 +181,56 @@ def unexpected(what):
     fail("stub: unexpected " + what, 99)
 
 
-method, endpoint, fields, i = None, None, [], 1
+method, endpoint, fields, body, i = None, None, [], None, 1
 while i < len(args):
-    a, value = args[i], None
-    name = a
-    if a.startswith("--") and "=" in a:
-        name, value = a.split("=", 1)
-    elif re.fullmatch(r"-[A-Za-z].+", a) and a[:2] in takes:
-        name, value = a[:2], a[2:]
+    a = args[i]
+    i += 1
+    long_opt = re.fullmatch(r"(--[a-z-]+)(?:=(.*))?", a, re.S)
+    short_opt = re.fullmatch(r"(-[A-Za-z])=?(.*)", a, re.S)
+    name, value = (long_opt.group(1), long_opt.group(2)) if long_opt else \
+        (short_opt.group(1), short_opt.group(2) or None) if short_opt else (None, None)
     if name in takes:
         if value is None:
-            if i + 1 >= len(args):
+            if i >= len(args):
                 unexpected("gh api argument: " + a)
-            value, i = args[i + 1], i + 1
-        i += 1
+            value, i = args[i], i + 1
         kind = takes[name]
         if kind == "method":
             method = value.upper()
-        elif kind == "field":
-            fields.append(value)
+        elif kind in ("raw", "typed"):
+            key, _, v = value.partition("=")
+            if kind == "typed" and v.startswith("@"):
+                v = (sys.stdin.read() if v == "@-" else open(v[1:]).read())
+            fields.append(key + "=" + v)
         elif kind == "jq":
             jq_filter = value
-        elif kind == "template":
-            unexpected("gh api --template (the stub does not render Go templates)")
         elif kind == "input":
             body = json.load(sys.stdin if value == "-" else open(value))
-            fields += ["%s=%s" % (k, v) for k, v in body.items()]
-    elif a in switches:
-        out_opts.add(switches[a])
-        i += 1
-    elif not a.startswith("-") and endpoint is None:
+            if not isinstance(body, dict):
+                unexpected("--input that is not a JSON object")
+    elif name in switches and value in (None, "true", "false"):
+        if value != "false":
+            out_opts.add(switches[name])
+        else:
+            out_opts.discard(switches[name])
+    elif name is None and endpoint is None:
         endpoint = a.lstrip("/")
-        i += 1
     else:
         unexpected("gh api argument: " + a)
+if "silent" in out_opts and jq_filter is not None:
+    fail("only one of `--template`, `--jq`, `--silent`, or `--verbose` may be used")
 if endpoint == "graphql":
     query = next((f.split("=", 1)[1] for f in fields if f.startswith("query=")), "")
     log("GRAPHQL " + re.sub(r"\s+", "", query))
     fail("HTTP 403: Forbidden (https://api.github.com/graphql)")
-method = method or ("POST" if fields else "GET")
+method = method or ("POST" if fields or body is not None else "GET")
 path, _, query = (endpoint or "").partition("?")
-if method == "GET" and fields:
+if method == "GET" or body is not None:
+    # gh puts the fields in the query for GET, and when --input gives the body.
     query = "&".join(filter(None, [query] + fields))
     fields = []
+if body is not None:
+    fields = ["%s=%s" % (k, v) for k, v in body.items()]
 log(" ".join([method, path + ("?" + query if query else "")] + sorted(fields)))
 fields = dict(f.split("=", 1) for f in fields)
 m = re.fullmatch(r"repos/(?:o/r|%s)(/.*)?" % re.escape(full_name), path)
@@ -252,8 +256,10 @@ def poll_checks(kind, commit):
     if kind in served or flag("checks-now") is None:
         flag("checks-now", json.dumps(step("checks", sc["checks"])))
         served = []
-        if int(flag("checks")) >= len(sc["checks"]):
-            flag("checks-final", 1)  # the scenario's last checks have come
+        if all(gh_bucket(c) != "pending" for c in json.loads(flag("checks-now"))):
+            # merge.sh polls while a check is pending; with none, the poll is its last
+            # unless a required check is missing.
+            flag("checks-settled", 1)
     flag("served", " ".join(served + [kind]))
     if commit != pr["head"]:
         # Another commit than the PR's head: its own checks, all passed.
@@ -275,10 +281,12 @@ if re.fullmatch(r"/commits/[0-9a-f]{40}/status", rest):
     fails("status")
     emit({"statuses": page([{"context": c["name"], "state": c["state"]} for c in checks if c["kind"] == "status"])})
 if rest == "/pulls/" + sc["number"]:
-    # When the read comes: "head" until the scenario's last checks have come (the reads
-    # of the head while waiting for checks), "pr" from then until the merge request,
-    # "state" after the merge request.
-    phase = "state" if flag("merge-requested") else "pr" if flag("checks-final") else "head"
+    # When the read comes, as gh pr view's reads in gql mode: "head" while checks are
+    # pending (the reads of the head between polls), "pr" from a poll with no pending
+    # check until the merge request, "state" after a merge request that failed (as
+    # gh pr view --json state). Reads after a merge that succeeded do not fail.
+    phase = "state" if flag("merge-failed") else "" if flag("merge-requested") else \
+        "pr" if flag("checks-settled") else "head"
     fails(phase)
     mergeable = step("mergeable", pr["mergeable"]) if phase == "pr" else pr["mergeable"][-1]
     st = state()
@@ -315,12 +323,14 @@ if re.fullmatch(r"/issues/\d+", rest):
     emit(body)
 if rest == "/pulls/%s/merge" % sc["number"] and method == "PUT":
     flag("merge-requested", 1)
+    flag("merge-failed", 1)  # until the merge below succeeds
     if fields.get("sha") != pr["head"]:
         fail("HTTP 409: Head branch was modified")
     if fields.get("merge_method", "").upper() not in sc["methods"]:
         fail("HTTP 405: Merge method not allowed")
     if not merge(fields["merge_method"], fields["sha"]):
         fail("HTTP 405: merge failed")
+    os.remove(os.path.join(fx, "merge-failed"))
     emit({"merged": True, "sha": sc["msha"]})
 if rest == "/actions/runs":
     fails("runs")

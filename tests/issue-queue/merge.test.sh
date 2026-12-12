@@ -70,7 +70,7 @@ run() {
   local fx=$1 script=$2
   shift 2
   rm -f "$fx"/calls.log "$fx"/merged "$fx"/checks "$fx"/checks-now "$fx"/mergeable "$fx"/runs \
-    "$fx"/served "$fx"/checks-final "$fx"/merge-requested
+    "$fx"/served "$fx"/checks-settled "$fx"/merge-requested "$fx"/merge-failed
   # shellcheck disable=SC2086 # case_env holds NAME=VALUE words for env, split on purpose
   out=$(cd "$work" && env FX="$fx" ${case_env:-} bash "$script" "$@" 2>"$fx/stderr")
   code=$?
@@ -243,11 +243,14 @@ t order-behind-before-size "$both" behind '{}' "" 1 "behind main$"
 t pr-unreadable "$both" default '{"fail":["pr"]}' "" 1 "^NOT MERGED: cannot read PR$"
 t issue-unreadable "gql" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read issue #5$"
 t pr-unreadable-after-wait "$both" default '{"fail":["pr"],"checks":[[{"kind":"run","name":"test","status":"in_progress","conclusion":null}],[{"kind":"run","name":"test","status":"completed","conclusion":"success"}]]}' "" 1 "^NOT MERGED: cannot read PR$"
+t pr-unreadable-while-pending "$both" default '{"fail":["pr"],"checks":[[{"kind":"run","name":"test","status":"completed","conclusion":"success"},{"kind":"run","name":"lint","status":"queued","conclusion":null}]]}' "" 1 "^NOT MERGED: checks not passed in time: lint$"
+t pr-unreadable-approved-pending "$both" noconfig '{"fail":["pr"],"checks":[[{"kind":"run","name":"lint","status":"in_progress","conclusion":null}]]}' "--approved" 1 "^NOT MERGED: checks not passed in time: lint$"
 t pr-unreadable-no-checks-read "$both" noconfig '{"fail":["check-runs","pr"]}' "--approved" 1 "^NOT MERGED: cannot read PR$"
 t labels-unreadable "rest" default '{"fail":["labels"]}' "" 1 "^NOT MERGED: cannot read (issue #5|the issues the PR closes)$"
 t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read the issues the PR closes$" "" "" "HTTP 502"
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"
 t merge-result-unknown "$both" default '{"merge":"fail","fail":["state"]}' "" 2 "^MERGED, CHECK FAILED: merge result unknown$"
+t state-unreadable-after-merge "$both" default '{"fail":["state"]}' "" 0 "$merged"
 t merge-commit-missing "$both" default '{"msha":null}' "" 2 "^MERGED, CHECK FAILED: merge commit not found$"
 t body-missing-issue "rest" default '{"pr":{"body":"Fixes #99, closes #5"},"missing":[99]}' "" 0 "$merged"
 t body-only-missing-issue "rest" default '{"pr":{"body":"Fixes #99"},"missing":[99]}' "" 1 "^NOT MERGED: PR closes no issue$"

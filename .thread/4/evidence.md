@@ -77,7 +77,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 ## 自動検証
 
 - `scripts/sync.sh --check`: 通過
-- PR #7 の CI（`check.yml` の `sync` ジョブ）: head c8c8854 の run 48954830546 で成功。`tests/issue-queue/merge.test.sh` のステップのログは `214 passed, 0 failed`。それより後の head の結果は `gh pr checks 7`
+- PR #7 の CI（`check.yml` の `sync` ジョブ）: head 2073088 の run 48963798547 で成功。`tests/issue-queue/merge.test.sh` のステップのログは `204 passed, 0 failed`。それより後の head の結果は `gh pr checks 7`
 - `bash -n skills/issue-queue/merge.sh`: 通過
 - `tests/issue-queue/merge.test.sh`: 204 件通過（macOS と、Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）

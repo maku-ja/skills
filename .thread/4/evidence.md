@@ -4,7 +4,7 @@ AC19・AC21 は `grep`、AC22 は `git diff --stat` の出力で確かめ、ほ�
 
 ## AC と根拠
 
-| AC | 満たすコード（merge.sh） | ハーネスのケース・コマンド出力 |
+| AC | 満たすコード・文書 | ハーネスのケース・コマンド出力 |
 |---|---|---|
 | AC1 | REST モードへの切り替え、各読み手の REST 分岐、`merge_pr` | `merge` [rest], `rest-reads-only-rest` |
 | AC2 | 切り替え部の `sed` と owner/repo の検査 | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable` |

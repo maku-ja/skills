@@ -64,6 +64,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 - SKILL.md から共有ファイルを参照するときは、スキルのフォルダからの相対パス `shared/<file>.md`（スクリプトは `shared/<file>.sh`）で書く。ほかのスキルは `../<name>/SKILL.md` で参照する
 - 変更したら `scripts/sync.sh` を実行して結果もコミットする。CI は `scripts/sync.sh --check` で、コピーが古いと失敗する
 - `evals/` はスキルの評価に使った fixture と結果。スキルとしてはインストールされない
+- `tests/` はスキルに含まれるスクリプトのテスト。`tests/issue-queue/merge.test.sh` で、`merge.sh` が REST の応答を正しく読むことを確かめる（bash・git・jq を使う）。CI も実行する
 
 ## ライセンス
 

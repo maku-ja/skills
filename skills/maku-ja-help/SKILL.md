@@ -38,6 +38,7 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 | `goal-implement` | 設計書なしに、要件とテンプレートから設計・実装・検証まで進める |
 | `spec-to-issues` | `spec/` を縦スライスの Issue に分けて起票する |
 | `issue-ship` | Issue 1 件を Ready for review の PR にする |
+| `pr-revise` | 既存の PR を、レビューコメントや新しい指示に合わせて issue-ship と同じ基準で直す |
 
 ### Issue を回す
 
@@ -55,6 +56,8 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 |---|---|
 | `pr-comment` | PR に指摘と対応方針を Pending コメントで置いて止まる |
 | `pr-review` | PR をレビューし、修正と再レビューまで回す |
+
+`pr-review` は自分で読んで見つけた指摘を直す。人のコメントや指示を受けて直すのは `pr-revise`。
 
 ### 監査・同期する
 
@@ -79,6 +82,7 @@ description: maku-ja/skills のどのスキルを、どの順で使えばよい�
 ## よく使う流れ
 
 - 新規開発: `/spec` → `/design-flow`、`/figma-design-flow`、`/figma-import` のどれか → `/spec-to-issues` → `/issue-triage` → `/issue-queue`
+- PR にコメントや追加の指示が来た: `/pr-revise`
 - 一括で作り切る: `/spec` → `/spec-implement`
 - 先に動くものを見る: `/spec` → `/spec-prototype` → `/spec-implement`
 - 運用中の定期実行: `/review-dashboard`、`/spec-sync-dashboard`、`/manual-test-dashboard` を `/loop` や `/schedule` で回す

@@ -26,12 +26,12 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 
 ## スキル
 
-ほとんどのスキルは `disable-model-invocation: true` で、`/spec` のようにコマンドで呼んだときだけ動く。モデルが自分で使うのは `issue-ship`・`issue-triage`・`issue-investigate`・`doc-style`・`markdown-style`・`comment-cleanup`・`maku-ja-help` だけ。
+ほとんどのスキルは `disable-model-invocation: true` で、`/spec` のようにコマンドで呼んだときだけ動く。モデルが自分で使うのは `issue-ship`・`pr-revise`・`issue-triage`・`issue-investigate`・`doc-style`・`markdown-style`・`comment-cleanup`・`maku-ja-help` だけ。
 
 | 区分 | スキル |
 |---|---|
 | 設計 | `spec`, `spec-domain`, `spec-revise`, `spec-manual-test`, `design-flow`, `figma-design-flow`, `figma-import` |
-| 実装 | `spec-implement`, `spec-prototype`, `goal-implement`, `spec-to-issues`, `issue-ship` |
+| 実装 | `spec-implement`, `spec-prototype`, `goal-implement`, `spec-to-issues`, `issue-ship`, `pr-revise` |
 | Issue | `issue-triage`, `issue-investigate`, `issue-queue`, `issue-dashboard`, `merge-gate` |
 | レビュー | `pr-comment`, `pr-review` |
 | 監査・同期 | `implement-audit`, `architecture-audit`, `spec-sync`, `spec-sync-dashboard`, `review-dashboard`, `manual-test`, `manual-test-dashboard` |
@@ -51,6 +51,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 | `issue-queue` | `issue-ship`, `issue-triage`, `merge-gate` |
 | `issue-investigate` | `issue-triage` |
 | `pr-comment` | `comment-cleanup` |
+| `pr-revise` | `issue-ship` |
 | `spec-sync` | `implement-audit` |
 | `spec-sync-dashboard` | `spec-sync`, `implement-audit` |
 | `manual-test-dashboard` | `manual-test` |

@@ -4,7 +4,11 @@
 # The base's .claude/auto-merge.json sets the level, and --yolo makes it yolo for
 # this call. yolo drops the size limit.
 #
-# Usage: merge.sh <pr> <judged-head-sha> [--yolo] [--dry-run]
+# Usage: merge.sh <pr> <head-sha> [--yolo | --approved] [--dry-run]
+#   <head-sha>  the head that merge-gate judged auto, that issue-ship reported for
+#               yolo, or that the user approved
+#   --approved  the user approved this head in chat: no auto-merge config, size,
+#               path, issue or behind-base check; PR state and checks still apply
 # Exit:  0 merged and post-merge runs passed (or none started / dry-run passed)
 #        1 not merged; leave the PR to a human
 #        2 merged, but the post-merge runs did not pass; stop the queue
@@ -24,13 +28,16 @@ sha=${2:-}
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || refuse "full 40-char head SHA required"
 dry=
 yolo=
+approved=
 for arg in "${@:3}"; do
   case $arg in
     --dry-run) dry=$arg ;;
     --yolo) yolo=1 ;;
+    --approved) approved=1 ;;
     *) refuse "unknown argument: $arg" ;;
   esac
 done
+[ -z "$yolo" ] || [ -z "$approved" ] || refuse "--yolo and --approved do not go together"
 
 repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod) || refuse "cannot read repository"
 name=$(jq -r .nameWithOwner <<<"$repo")
@@ -43,13 +50,22 @@ case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
 esac
 
 git fetch -q origin "$base" "pull/$pr/head" || refuse "git fetch failed"
-config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || refuse "no .claude/auto-merge.json on $base"
-jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
+config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || config=
+if jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
   and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
-  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1 \
-  || refuse "invalid .claude/auto-merge.json"
-level=$(jq -r '.level // "standard"' <<<"$config")
+  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1; then
+  required=$(jq -c .requiredChecks <<<"$config")
+  level=$(jq -r '.level // "standard"' <<<"$config")
+elif [ -n "$approved" ]; then
+  # Without a valid config, an approved PR needs every reported check to pass.
+  required='[]'
+  level=standard
+elif [ -z "$config" ]; then
+  refuse "no .claude/auto-merge.json on $base"
+else
+  refuse "invalid .claude/auto-merge.json"
+fi
 [ -z "$yolo" ] || level=yolo
 
 # 1. Wait until every required check has appeared and nothing is pending.
@@ -60,8 +76,8 @@ while :; do
   jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 || checks='[]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"
-  waiting=$(jq -r --argjson c "$config" '
-    ([$c.requiredChecks[] as $n | select(any(.[]; .name == $n and .bucket == "pass") | not) | $n]
+  waiting=$(jq -r --argjson r "$required" '
+    ([$r[] as $n | select(any(.[]; .name == $n and .bucket == "pass") | not) | $n]
      + [.[] | select(.bucket == "pending") | .name]) | unique | join(", ")' <<<"$checks")
   [ -n "$waiting" ] || break
   [ "$waited" -lt "$timeout" ] || refuse "checks not passed in time: $waiting"
@@ -80,16 +96,9 @@ done
 [ "$(jq -r .isDraft <<<"$view")" = false ] || refuse "PR is a draft"
 [ "$(jq -r .isCrossRepository <<<"$view")" = false ] || refuse "PR comes from a fork"
 [ "$(jq -r .baseRefName <<<"$view")" = "$base" ] || refuse "base is not $base"
-[ "$(jq -r .headRefOid <<<"$view")" = "$sha" ] || refuse "head changed since it was judged"
+[ "$(jq -r .headRefOid <<<"$view")" = "$sha" ] || refuse "head is no longer $sha"
 [ "$(jq -r .mergeable <<<"$view")" = MERGEABLE ] || refuse "not mergeable: $(jq -r .mergeable <<<"$view")"
 [ "$(jq -r .reviewDecision <<<"$view")" != CHANGES_REQUESTED ] || refuse "changes requested"
-
-issues=$(jq -r '.closingIssuesReferences[].number' <<<"$view")
-[ -n "$issues" ] || refuse "PR closes no issue"
-for n in $issues; do
-  labels=$(gh issue view "$n" --json labels --jq '.labels[].name') || refuse "cannot read issue #$n"
-  ! grep -qx ship:needs-human <<<"$labels" || refuse "issue #$n has ship:needs-human"
-done
 
 threads=$(gh api graphql -F owner="${name%/*}" -F repo="${name#*/}" -F pr="$pr" -f query='
   query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
@@ -98,56 +107,66 @@ threads=$(gh api graphql -F owner="${name%/*}" -F repo="${name#*/}" -F pr="$pr" 
   || refuse "cannot read review threads"
 [ "$threads" = false ] || refuse "unresolved review threads"
 
-git fetch -q origin "$base" || refuse "git fetch failed"
-behind=$(git rev-list --count "$sha..origin/$base") || refuse "cannot compare with $base"
-[ "$behind" = 0 ] || refuse "head is $behind commits behind $base"
-
-# 3. Size and paths. --no-renames keeps the old path of a moved file.
-# Every pathspec is anchored with "top" so a run from a subdirectory sees the whole diff.
-range="origin/$base...$sha"
-changed=$(git diff --no-renames --name-only "$range") || refuse "cannot read the diff"
-[ -n "$changed" ] || refuse "empty diff"
-
-# .thread/ holds work logs: no binary or size check on them.
-own=(':(top)' ':(top,exclude).thread')
-numstat=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
-binary=$(awk -F'\t' '$1 == "-" {print $3}' <<<"$numstat")
-[ -z "$binary" ] || refuse "binary files changed: $(tr '\n' ' ' <<<"$binary")"
-
-# Tests and Markdown do not count toward the size limit. yolo has no size limit.
-if [ "$level" != yolo ]; then
-  for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
-    own+=(":(top,exclude,glob)$p")
+# 3. Checks that stand in for a human. A chat approval replaces them.
+if [ -z "$approved" ]; then
+  issues=$(jq -r '.closingIssuesReferences[].number' <<<"$view")
+  [ -n "$issues" ] || refuse "PR closes no issue"
+  for n in $issues; do
+    labels=$(gh issue view "$n" --json labels --jq '.labels[].name') || refuse "cannot read issue #$n"
+    ! grep -qx ship:needs-human <<<"$labels" || refuse "issue #$n has ship:needs-human"
   done
-  counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
-  lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
-  max=$(jq -r '.maxLines // 1000' <<<"$config")
-  [ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+
+  git fetch -q origin "$base" || refuse "git fetch failed"
+  behind=$(git rev-list --count "$sha..origin/$base") || refuse "cannot compare with $base"
+  [ "$behind" = 0 ] || refuse "head is $behind commits behind $base"
+
+  # Size and paths. --no-renames keeps the old path of a moved file.
+  # Every pathspec is anchored with "top" so a run from a subdirectory sees the whole diff.
+  range="origin/$base...$sha"
+  changed=$(git diff --no-renames --name-only "$range") || refuse "cannot read the diff"
+  [ -n "$changed" ] || refuse "empty diff"
+
+  # .thread/ holds work logs: no binary or size check on them.
+  own=(':(top)' ':(top,exclude).thread')
+  numstat=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+  binary=$(awk -F'\t' '$1 == "-" {print $3}' <<<"$numstat")
+  [ -z "$binary" ] || refuse "binary files changed: $(tr '\n' ' ' <<<"$binary")"
+
+  # Tests and Markdown do not count toward the size limit. yolo has no size limit.
+  if [ "$level" != yolo ]; then
+    for p in '**/*.md' '**/__tests__/**' '**/test/**' '**/tests/**' '**/e2e/**' '**/*.test.*' '**/*.spec.*'; do
+      own+=(":(top,exclude,glob)$p")
+    done
+    counted=$(git diff --no-renames --numstat "$range" -- "${own[@]}") || refuse "cannot read the diff"
+    lines=$(awk '{n += $1 + $2} END {print n + 0}' <<<"$counted")
+    max=$(jq -r '.maxLines // 1000' <<<"$config")
+    [ "$lines" -le "$max" ] || refuse "diff too large: $lines lines (max $max)"
+  fi
+
+  # Agent instructions, hooks, review and merge rules, and dependencies need a human at
+  # every level: package.json scripts run the required checks, and installs run locally.
+  # icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
+  specs=()
+  for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \
+    '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json' \
+    '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**' \
+    '**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml' \
+    '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb'; do
+    specs+=(":(top,glob,icase)$p")
+  done
+  while IFS= read -r p; do
+    [ -z "$p" ] || specs+=(":(top,glob)$p")
+  done < <(jq -r '.humanPaths // [] | .[]' <<<"$config")
+  hit=$(git diff --no-renames --name-only "$range" -- "${specs[@]}") || refuse "cannot read the diff"
+  [ -z "$hit" ] || refuse "human-only paths changed: $(tr '\n' ' ' <<<"$hit")"
 fi
 
-# Agent instructions, hooks, review and merge rules, and dependencies need a human at
-# every level: package.json scripts run the required checks, and installs run locally.
-# icase: a case-insensitive filesystem loads claude.md as CLAUDE.md.
-specs=()
-for p in '**/.claude/**' '**/.agents/**' '**/.codex/**' '**/.cursor/**' '**/skills/**' '**/SKILL.md' \
-  '**/CLAUDE.md' '**/AGENTS.md' '**/GEMINI.md' '**/.mcp.json' \
-  '.github/**' '**/CODEOWNERS' '**/.gitattributes' '**/.husky/**' '**/.githooks/**' \
-  '**/package.json' '**/pnpm-workspace.yaml' '**/bunfig.toml' '**/pnpm-lock.yaml' \
-  '**/package-lock.json' '**/npm-shrinkwrap.json' '**/yarn.lock' '**/bun.lock' '**/bun.lockb'; do
-  specs+=(":(top,glob,icase)$p")
-done
-while IFS= read -r p; do
-  [ -z "$p" ] || specs+=(":(top,glob)$p")
-done < <(jq -r '.humanPaths // [] | .[]' <<<"$config")
-hit=$(git diff --no-renames --name-only "$range" -- "${specs[@]}") || refuse "cannot read the diff"
-[ -z "$hit" ] || refuse "human-only paths changed: $(tr '\n' ' ' <<<"$hit")"
-
 if [ "$dry" = --dry-run ]; then
-  echo "OK (dry-run): would merge #$pr with $method"
+  echo "OK (dry-run${approved:+, approved}): would merge #$pr with $method"
   exit 0
 fi
 
-# 4. Merge exactly the judged commit.
+# 4. Merge exactly the given commit.
 if ! gh pr merge "$pr" "$method" --match-head-commit "$sha"; then
   state=$(gh pr view "$pr" --json state --jq .state) || broken "merge result unknown"
   [ "$state" = MERGED ] || refuse "gh pr merge failed"

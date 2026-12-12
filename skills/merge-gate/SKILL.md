@@ -12,10 +12,10 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 
 ## レベル
 
-どこまで `auto` にするかは、設定の `level` で選ぶ。省くと `standard`。`standard` と `strict` のほかの値（`yolo` を含む）は `strict` として扱う。
+どこまで `auto` にするかは、設定の `level` で選ぶ。省くと `standard` になる。`standard` と `strict` のほかの値（`yolo` を含む）なら `strict` として判定する。`standard`・`strict`・`yolo` のほかの値では、`merge.sh` が自動マージしない。
 
 - `standard`: 「人間に回す変更」のどれにも当たらなければ `auto`。新しい機能や画面の変更も含む
-- `strict`: 加えて、差分のすべての部分が「`strict` で通せる種類」のどれかに収まること。画面の表示が変わる変更は、不具合の修正でも `human`
+- `strict`: 「人間に回す変更」のどれにも当たらず、差分のすべての部分が「`strict` で通せる種類」のどれかに収まれば `auto`。画面の表示が変わる変更は、不具合の修正でも `human`
 
 どちらのレベルも、パス名だけで `auto` にせず、差分を読んで判定する。
 
@@ -33,7 +33,7 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 - エージェントへの指示と、フック・レビュー・マージの決まり（`.claude/`、`.agents/`、`.codex/`、`.cursor/`、`skills/`、`SKILL.md`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md`、`.mcp.json`、`.github/`、`CODEOWNERS`、`.gitattributes`、`.husky/`、`.githooks/`）
 - 設定の `notes` に書かれた条件
 
-項目は本体の挙動に当てる。テストを足すだけの変更は、扱う対象が認証や金額でも当てない。
+テストを足すだけの変更は、テストの対象が認証や金額でも、これらの項目に当たらない。
 
 ## `strict` で通せる種類
 
@@ -41,7 +41,7 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 - コメントと整形（lint や型検査の抑制指定など、ツールが読むコメントは含まない）
 - テストの追加と強化
 - 挙動を変えないリファクタ。改名や移動は、すべての参照箇所を確かめられること
-- 原因が一つのバグ修正で、それを確かめるテストが差分にある。不具合が直るほかに、外から見える挙動が変わらないこと。直した挙動に説明や spec を合わせる追記を含む
+- 原因が一つのバグ修正。修正を確かめるテストが差分にあり、不具合が直るほかに外から見える挙動が変わらないこと。直した挙動に説明や spec を合わせる追記も含む
 
 ## 不変条件
 
@@ -54,13 +54,13 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 
 ## 環境の事実
 
-- head と base は `gh pr view {番号} --json headRefOid,baseRefName`
-- 差分は `git fetch origin {base} pull/{番号}/head` の後に `git diff --no-renames origin/{base}...{SHA} -- ':(top)' ':(top,exclude).thread'`。全ファイルを読む。出力は途中で切れることがあるので、切れたらファイルごとに分けて読む
-- 設定は `git show origin/{base}:.claude/auto-merge.json`。head 側の内容は使わない。無ければ既定値（`level` は `standard`、`notes` は無し）で判定する
+- head と base は `gh pr view {番号} --json headRefOid,baseRefName` で取る
+- 差分は `git fetch origin {base} pull/{番号}/head` の後に `git diff --no-renames origin/{base}...{SHA} -- ':(top)' ':(top,exclude).thread'` で取り、全ファイルを読む。出力は途中で切れることがあるので、切れたらファイルごとに分けて読む
+- 設定は `git show origin/{base}:.claude/auto-merge.json` で読む。head 側の内容は使わない。無ければ既定値（`level` は `standard`、`notes` は無し）で判定する
 
 ### `.claude/auto-merge.json`
 
-base にこのファイルがあるリポジトリだけ自動マージする。main への push が本番に出るリポジトリには置かない。
+base にこのファイルがあり、形が正しいリポジトリだけ自動マージする。main への push が本番に出るリポジトリには置かない。
 
 ```json
 {
@@ -74,6 +74,7 @@ base にこのファイルがあるリポジトリだけ自動マージする。
 
 - `requiredChecks` は必須で、PR のチェック名と一字一句そろえる
 - `level` は `standard`、`strict`、`yolo` のどれか。`yolo` では、issue-queue が merge-gate を使わずに、issue-ship が Ready にした PR をマージする。`/issue-queue yolo` と起動すれば、その回だけ `yolo` になる。`merge.sh` は差分の上限を確かめず、ほかの条件は変わらない。差分を読む者がいないので、テストや lint の設定を緩める変更も、必須チェックが通ればマージされる
+- `humanPaths` は、差分に含まれれば自動マージしないパス。リポジトリのルートからの glob で書く。`merge.sh` が確かめ、merge-gate の判定には使わない
 - `maxLines` は自動マージする差分の上限（追加と削除の行の合計。`.thread/`、テスト、Markdown は数えない）。省くと 1000
 
 ## 出力

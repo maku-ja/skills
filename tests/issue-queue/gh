@@ -148,6 +148,9 @@ m = re.fullmatch(r"repos/(?:o/r|%s)(/.*)?" % re.escape(full_name), path)
 if not m:
     fail("HTTP 404: Not Found", 1)
 rest = m.group(1) or ""
+if rest and full_name != "o/r" and path.startswith("repos/o/r/"):
+    # GitHub redirects the old name; refuse it so tests see calls keep the API's name.
+    fail("stub: call uses the old repository name: " + path, 99)
 if rest == "":
     fails("repo")
     methods = sc["methods"]
@@ -192,8 +195,8 @@ if rest == "/pulls/%s/ccr/review_threads" % sc["number"]:
     emit(raw if raw is not None else [{"isResolved": t} for t in sc["threads"]])
 if re.fullmatch(r"/issues/\d+", rest):
     fails("issue")
-    if "labels" in (opt("--jq") or ""):
-        fails("labels")
+    if "labels" in (opt("--jq") or "labels"):
+        fails("labels")  # any read that can return the labels
     n = rest.split("/")[-1]
     if int(n) in sc.get("missing", []):
         fail("gh: Not Found (HTTP 404)")

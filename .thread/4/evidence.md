@@ -7,7 +7,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 | AC | 満たすコード・文書 | テストのケース・コマンド出力 |
 |---|---|---|
 | AC1 | REST モードへの切り替え、各読み手の REST 分岐、`merge_pr` | `merge` [rest], `rest-reads-only-rest` |
-| AC2 | 切り替え部の `sed` と owner/repo の検査 | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable`, `origin-unparsable-token`, `body-renamed-repo` |
+| AC2 | 切り替え部の `sed` と owner/repo の検査、`full_name` からの `name` と `R` | `origin-https`, `origin-https-no-suffix`, `origin-ssh`, `origin-ssh-url`, `origin-proxy`, `origin-unparsable`, `origin-unparsable-token`, `body-renamed-repo` |
 | AC3 | 切り替え部（GraphQL の問い合わせ、`gh api "$R"`） | `repo-unreadable` [gql/rest] |
 | AC4 | 切り替え部の `viewerDefaultMergeMethod` の組み立てと `case` | `method-squash` [gql/rest], `method-rebase`, `method-gql-ignores-allowed`, `method-ambiguous`, `method-none` |
 | AC5 | `pr_checks` | `check-failed`, `check-timed-out`, `check-action-required`, `check-cancelled`, `status-failure`, `status-error`, `other-neutral-passes`, `checks-of-current-head`, `checks-paginated`, `statuses-paginated`, `checks-head-unreadable` |
@@ -33,7 +33,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 
 ## 変異
 
-変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。35 件すべて失敗。
+変異を入れた merge.sh を `MERGE_SH` でテストに渡し、関係するケースが失敗することを確かめた。36 件すべて失敗。
 
 - `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
 - commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
@@ -60,6 +60,7 @@ AC19・AC21 は `grep` の出力、AC22 は CI の実行結果で確かめ、ほ
 - check run の読みの失敗を握りつぶす
 - ラベルの読みの失敗を無視する
 - owner/repo に API の `full_name` ではなく origin の名前を使う
+- 閉じる Issue の照合には `full_name` を使い、以後の呼び出しは origin の名前のまま送る
 - 解析できない origin の URL を認証情報ごと出す
 - レビューを jq の引数で渡す（`many-reviews` は約 1.5 MB のレビューを渡すので、Linux の 1 引数 128 KiB の上限でも macOS の引数全体 1 MiB の上限でも赤。両方で確かめた）
 

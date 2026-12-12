@@ -1,6 +1,6 @@
 # Issue #4 根拠
 
-確かめは、リポジトリの外に置いた検証用のハーネス（`merge.test.sh` と `gh` のスタブ。ユーザーの答えによりリポジトリには入れない）で行った。ハーネスは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はハーネスのもの。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
+確かめは、リポジトリの外に置いた検証用のハーネス（`merge.test.sh` と `gh` のスタブ。ユーザーの答えによりリポジトリには入れない）で行った。下の結果を出した版は PR #7 のコメント（https://github.com/maku-ja/skills/pull/7#issuecomment-7643629439）にあり、取り出し方と実行方法もそこにある。ハーネスは、`gh` のスタブとローカルの bare リポジトリを origin にした clone で merge.sh を実行し、ケースごとに終了コード・出力・`gh` の呼び出し・stderr を期待と比べる。下の表のケース名はハーネスのもの。モードはスタブの `gql`（ポーセリンと GraphQL に答える）と `rest`（それらを 403 で断り、`gh api` の REST だけに答える）。
 
 ## AC と根拠
 
@@ -27,6 +27,7 @@
 | AC19 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書 |
 | AC20 | 両モードで共通の判定の順序 | `order-checks-first`, `order-state-before-reviews`, `order-reviews-before-threads`, `order-threads-before-issues`, `order-issues-before-diff`, `order-behind-before-size` |
 | AC21 | `skills/merge-gate/SKILL.md` の「環境の事実」1 項目目 | 文書 |
+| AC22 | — | `git diff origin/main...HEAD --stat` の出力が `.thread/4/`・`skills/issue-queue/`・`skills/merge-gate/` の 6 ファイルだけ |
 
 「両モード」の AC のケースは、上の表で [rest] などの注記が無いものは gql と rest の両方で同じ期待結果を確かめる。
 

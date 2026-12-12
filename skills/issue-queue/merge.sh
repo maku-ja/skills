@@ -129,16 +129,16 @@ closing_issues() {
     jq -r '.closingIssuesReferences[].number' <<<"$view"
     return 0
   fi
-  local n kind err
+  local n out
   for n in $(jq -r '.closingIssuesReferences[].number' <<<"$view"); do
     # Like closingIssuesReferences, skip pull requests and numbers with no issue
-    # (404 never existed, 410 deleted). gh tells the status only on stderr.
-    if ! kind=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>/dev/null); then
-      err=$(gh api "$R/issues/$n" 2>&1 >/dev/null)
-      [[ "$err" =~ \(HTTP\ (404|410)\) ]] || { echo "$err" >&2; return 1; }
+    # (404 never existed, 410 deleted). gh tells the status only on stderr, so both
+    # streams are read; on success the answer is the line that is exactly "issue".
+    if ! out=$(gh api "$R/issues/$n" --jq 'if .pull_request then "pr" else "issue" end' 2>&1); then
+      [[ "$out" =~ \(HTTP\ (404|410)\) ]] || { echo "$out" >&2; return 1; }
       continue
     fi
-    [ "$kind" = issue ] && echo "$n"
+    ! grep -qx issue <<<"$out" || echo "$n"
   done
   return 0
 }

@@ -32,7 +32,7 @@
 
 ## 変異
 
-変異を入れた merge.sh を `MERGE_SH` に渡し、関係するテストが赤くなることを確かめた。28 件すべて赤。
+変異を入れた merge.sh を `MERGE_SH` に渡し、関係するテストが赤くなることを確かめた。29 件すべて赤。
 
 - `gh pr checks` のバケット（neutral を pass に、action_required を fail から外す）
 - commit status が読めないときに check run だけで判定する（読みの片方の失敗を握りつぶす）
@@ -51,7 +51,8 @@
 - check run・commit status・レビューの読みから `--paginate` を外す（3 件）
 - レビューの読みの失敗を無視する
 - 存在しない Issue の番号（404）・削除された Issue（410）を飛ばさずに断る（2 件）
-- Issue の読みのエラー出力を結果に混ぜる
+- Issue の読みの答えを、エラー出力が混ざった出力全体と比べる
+- Issue の読みが失敗した理由（gh のエラー）を捨てて断る
 - PR の head を読めないとき判定した SHA のチェックを読む
 - レビューを jq の引数で渡す（`many-reviews` は約 1.5 MB のレビューを渡すので、Linux の 1 引数 128 KiB の上限でも macOS の引数全体 1 MiB の上限でも赤。両方で確かめた）
 
@@ -59,6 +60,7 @@
 
 - `skills/issue-queue/SKILL.md`: `merge.sh` の出力（`NOT MERGED: {理由}`）で、遅れ・競合・チェックの失敗とそれ以外を分ける。GraphQL モードの理由の文字列は変わらない（AC18）。REST モードだけの理由（`unknown merge method (REST needs exactly one allowed method)`・`cannot read the issues the PR closes`・`cannot read repository: ...`）は「それ以外の理由」にあたり、人間に残る。確かめ方: 文字列を読んで照合
 - merge.sh の手順 3（`issues=$(closing_issues) || refuse ...`）: `closing_issues` の失敗を `cannot read the issues the PR closes` にする。失敗するのは REST モードで Issue の読みが 404・410 以外で失敗したときだけ。確かめ方: `issue-unreadable` [rest]
+- merge.sh の stderr: REST モードで Issue の読みが 404・410 以外で失敗すると、gh のエラーをそのまま stderr に出してから断る。issue-queue の親は merge.sh の出力から断られた理由を読む。確かめ方: `issue-unreadable` [rest] が stderr に gh の `HTTP 502` があることを確かめる
 - `skills/issue-queue/SKILL.md` の承認の前の `--approved --dry-run`: `dry-run-approved` で両モードを確かめた
 - `skills/merge-gate/SKILL.md`: merge.sh を呼ばない。`level` の意味の記述は merge.sh の挙動と変わらない（`level-yolo-no-size-limit`）
 - CI（`.github/workflows/check.yml`）: テストのステップを足した。`scripts/sync.sh --check` は通る
@@ -67,7 +69,7 @@
 
 - `scripts/sync.sh --check`: 通過
 - `bash -n skills/issue-queue/merge.sh`: 通過
-- `tests/issue-queue/merge.test.sh`: 196 件通過（macOS と、CI と同じ Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
+- `tests/issue-queue/merge.test.sh`: 197 件通過（macOS と、CI と同じ Linux（`python:3.12-slim` に git・jq）のコンテナの両方）
 - `BASELINE=<origin/main の merge.sh> tests/issue-queue/merge.test.sh`: 全件通過（GraphQL モードで出力・終了コード・gh の呼び出しが一致。例外は `gh repo view` 失敗後の GraphQL の問い合わせ 1 回）
 - shellcheck はこの環境に無く、実行していない
 

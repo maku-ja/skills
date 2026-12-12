@@ -98,6 +98,7 @@ t() {
     if [ "$mode" = gql ] && [ -n "${BASELINE:-}" ]; then
       local o=$out c=$code k
       k=$(grep -vxF 'api graphql -f query={viewer{login}}' <<<"$calls")
+      # shellcheck disable=SC2086 # args holds the flags of the case, split on purpose
       run "$fx" "$BASELINE" 7 "$head" $args
       [ "$o|$c|$k" = "$out|$code|$calls" ] || why="$why; baseline differs: exit $code, '$out'"
     fi
@@ -235,6 +236,12 @@ t order-behind-before-size "$both" behind '{}' "" 1 "behind main$"
 t pr-unreadable "$both" default '{"fail":["pr"]}' "" 1 "^NOT MERGED: cannot read PR$"
 t issue-unreadable "gql" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read issue #5$"
 t issue-unreadable "rest" default '{"fail":["issue"]}' "" 1 "^NOT MERGED: cannot read the issues the PR closes$"
+# The refusal keeps gh's error for the cause.
+if [[ -z "$filter" || "issue-unreadable" == *"$filter"* ]]; then
+  if grep -q 'HTTP 502' "$tmp/fx/issue-unreadable.rest/stderr"; then pass=$((pass + 1)); else
+    failed=$((failed + 1)) && echo "FAIL issue-unreadable [rest]: gh's error is not on stderr"
+  fi
+fi
 t runs-unreadable "$both" default '{"fail":["runs"]}' "" 2 "^MERGED, CHECK FAILED: cannot list runs$"
 t merge-result-unknown "$both" default '{"merge":"fail","fail":["state"]}' "" 2 "^MERGED, CHECK FAILED: merge result unknown$"
 t merge-commit-missing "$both" default '{"msha":null}' "" 2 "^MERGED, CHECK FAILED: merge commit not found$"
@@ -245,7 +252,7 @@ t body-noisy-issue-read "rest" default '{"pr":{"body":"Closes #6"},"noisy":[6],"
 t body-pr-ref "rest" default '{"pr":{"body":"Closes #12"},"prs":[12]}' "" 1 "^NOT MERGED: PR closes no issue$"
 t body-pr-and-issue "rest" default '{"pr":{"body":"Closes #12, closes #6"},"prs":[12],"issues":{"6":["ship:needs-human"],"12":["ship:needs-human"]}}' "" 1 "issue #6 has ship:needs-human$"
 
-# Neither mode needs a temporary directory, as before.
+# Neither mode needs a temporary directory.
 case_env=TMPDIR=/nonexistent/tmp t no-tmpdir "$both" default '{"pr":{"closing":[5,6],"body":"Closes #5, fixes #6"},"missing":[6]}' "" 0 "$merged"
 
 # Dry run

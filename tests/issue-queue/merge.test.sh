@@ -130,6 +130,9 @@ run_of .github/workflows/b.yml pull_request; check_run completed '"failure"' tes
 edit actions_workflows 'del(.workflows[1])'
 run_of .github/workflows/b.yml pull_request; check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z
 t check-of-an-unlisted-workflow 1 'not passed in time: test$'
+edit actions_workflows 'del(.workflows[1])'
+run_of .github/workflows/b.yml pull_request; check_run completed '"success"' test 5
+check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-with-an-unlisted-workflow 1 'failed checks: test$'
 edit actions_workflows '.workflows = []'; check_run completed '"failure"' test 2; t check-superseded-in-an-unlisted-workflow 0 "$merged"
 edit actions_workflows '.workflows = []'; check_run completed '"failure"' test 4; t check-of-another-event-unlisted 1 'failed checks: test$'
 edit actions_workflows '.workflows = []'; check_run completed '"skipped"' test 4; t check-skipped-in-another-event-unlisted 0 "$merged"

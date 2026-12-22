@@ -54,7 +54,7 @@ PR の差分を読み、変更の種類を判定する。コードの品質は�
 
 ## 環境の事実
 
-- head と base は `gh pr view {番号} --json headRefOid,baseRefName` で取る
+- head と base は `gh pr view {番号} --json headRefOid,baseRefName` で取る。GraphQL と `gh pr` が断られ、REST の `gh api` だけが通る環境では、`gh api repos/{owner}/{repo}/pulls/{番号}` の `head.sha` と `base.ref` で取る
 - 差分は `git fetch origin {base} pull/{番号}/head` の後に `git diff --no-renames origin/{base}...{SHA} -- ':(top)' ':(top,exclude).thread'` で取り、全ファイルを読む。出力は途中で切れることがあるので、切れたらファイルごとに分けて読む
 - 設定は `git show origin/{base}:.claude/auto-merge.json` で読む。head 側の内容は使わない。無ければ既定値（`level` は `standard`、`notes` は無し）で判定する
 

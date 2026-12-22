@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stub gh for merge.test.sh. It answers only `gh api [options] repos/o/r[/<path>][?<query>]`,
+# with the file of $GH_DIR named after the path (/ as _, "repo" for none), and fails where
+# there is no file. Options are ignored, except that after a PUT the files come from
+# $GH_DIR/after. Everything else fails, as GraphQL and the gh porcelain do in a cloud session.
+echo "$*" >>"$GH_DIR/calls"
+dir=$GH_DIR path=
+[ ! -e "$dir/put" ] || dir=$dir/after
+for arg in "$@"; do
+  case $arg in
+    PUT) touch "$GH_DIR/put" ;;
+    repos/o/r) path=repo ;;
+    repos/o/r/*) path=${arg#repos/o/r/} path=${path%%\?*} path=${path//\//_} ;;
+  esac
+done
+[ "${1:-}" = api ] && [ -n "$path" ] && cat "$dir/$path" 2>/dev/null

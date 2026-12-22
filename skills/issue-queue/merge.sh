@@ -39,7 +39,31 @@ for arg in "${@:3}"; do
 done
 [ -z "$yolo" ] || [ -z "$approved" ] || refuse "--yolo and --approved do not go together"
 
-repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod) || refuse "cannot read repository"
+# What the steps below read from and do on GitHub.
+# gh exits non-zero for pending or failed checks; the JSON is what counts.
+pr_checks() { gh pr checks "$pr" --json name,bucket 2>/dev/null; }
+pr_view() {
+  gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences
+}
+# "false" only if every review thread is resolved.
+unresolved_threads() {
+  gh api graphql -F owner="${name%/*}" -F repo="${name#*/}" -F pr="$pr" -f query='
+  query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
+    reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' \
+    --jq '.data.repository.pullRequest.reviewThreads | (.pageInfo.hasNextPage or any(.nodes[]; .isResolved | not))'
+}
+issue_labels() { gh issue view "$1" --json labels --jq '.labels[].name'; }
+merge_pr() { gh pr merge "$pr" "$method" --match-head-commit "$sha"; }
+pr_state() { gh pr view "$pr" --json state --jq .state; }
+merge_commit() { gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // empty'; }
+push_runs() { gh run list --commit "$1" --event push --limit 100 --json status,conclusion,workflowName; }
+
+if ! repo=$(gh repo view --json nameWithOwner,defaultBranchRef,viewerDefaultMergeMethod); then
+  # Claude Code cloud sessions refuse GraphQL and gh repo/pr/issue/run and let only REST
+  # through gh api: there rest.sh reads the repository and replaces the functions above.
+  ! gh api graphql -f query='{viewer{login}}' >/dev/null 2>&1 || refuse "cannot read repository"
+  . "$(dirname "${BASH_SOURCE[0]}")/rest.sh" || refuse "cannot read repository"
+fi
 name=$(jq -r .nameWithOwner <<<"$repo")
 base=$(jq -r .defaultBranchRef.name <<<"$repo")
 case $(jq -r .viewerDefaultMergeMethod <<<"$repo") in
@@ -71,8 +95,7 @@ fi
 # 1. Wait until every required check has appeared and nothing is pending.
 waited=0
 while :; do
-  # gh exits non-zero for pending or failed checks; the JSON is what counts.
-  checks=$(gh pr checks "$pr" --json name,bucket 2>/dev/null)
+  checks=$(pr_checks)
   jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 || checks='[]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"
@@ -87,8 +110,7 @@ done
 
 # 2. Read the PR state after the wait, immediately before merging.
 for _ in 1 2 3 4 5 6; do
-  view=$(gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences) \
-    || refuse "cannot read PR"
+  view=$(pr_view) || refuse "cannot read PR"
   [ "$(jq -r .mergeable <<<"$view")" = UNKNOWN ] || break
   sleep "$poll"
 done
@@ -100,11 +122,7 @@ done
 [ "$(jq -r .mergeable <<<"$view")" = MERGEABLE ] || refuse "not mergeable: $(jq -r .mergeable <<<"$view")"
 [ "$(jq -r .reviewDecision <<<"$view")" != CHANGES_REQUESTED ] || refuse "changes requested"
 
-threads=$(gh api graphql -F owner="${name%/*}" -F repo="${name#*/}" -F pr="$pr" -f query='
-  query($owner:String!,$repo:String!,$pr:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$pr){
-    reviewThreads(first:100){nodes{isResolved} pageInfo{hasNextPage}}}}}' \
-  --jq '.data.repository.pullRequest.reviewThreads | (.pageInfo.hasNextPage or any(.nodes[]; .isResolved | not))') \
-  || refuse "cannot read review threads"
+threads=$(unresolved_threads) || refuse "cannot read review threads"
 [ "$threads" = false ] || refuse "unresolved review threads"
 
 # 3. Checks that stand in for a human. A chat approval replaces them.
@@ -112,7 +130,7 @@ if [ -z "$approved" ]; then
   issues=$(jq -r '.closingIssuesReferences[].number' <<<"$view")
   [ -n "$issues" ] || refuse "PR closes no issue"
   for n in $issues; do
-    labels=$(gh issue view "$n" --json labels --jq '.labels[].name') || refuse "cannot read issue #$n"
+    labels=$(issue_labels "$n") || refuse "cannot read issue #$n"
     ! grep -qx ship:needs-human <<<"$labels" || refuse "issue #$n has ship:needs-human"
   done
 
@@ -167,22 +185,22 @@ if [ "$dry" = --dry-run ]; then
 fi
 
 # 4. Merge exactly the given commit.
-if ! gh pr merge "$pr" "$method" --match-head-commit "$sha"; then
-  state=$(gh pr view "$pr" --json state --jq .state) || broken "merge result unknown"
+if ! merge_pr; then
+  state=$(pr_state) || broken "merge result unknown"
   [ "$state" = MERGED ] || refuse "gh pr merge failed"
 fi
 
 # 5. Wait for the push runs of the merge commit (manual and scheduled runs are not ours).
 msha=
 for _ in 1 2 3 4 5 6; do
-  msha=$(gh pr view "$pr" --json mergeCommit --jq '.mergeCommit.oid // empty') && [ -n "$msha" ] && break
+  msha=$(merge_commit) && [ -n "$msha" ] && break
   sleep "$poll"
 done
 [ -n "$msha" ] || broken "merge commit not found"
 
 waited=0
 while :; do
-  runs=$(gh run list --commit "$msha" --event push --limit 100 --json status,conclusion,workflowName) || broken "cannot list runs"
+  runs=$(push_runs "$msha") || broken "cannot list runs"
   count=$(jq length <<<"$runs") || broken "cannot read runs"
   if [ "$count" -eq 0 ]; then
     if [ "$waited" -ge "$appear" ]; then

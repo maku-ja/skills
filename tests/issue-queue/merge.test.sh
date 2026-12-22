@@ -43,7 +43,10 @@ closes() {
 fixtures() {
   rm -rf "$GH_DIR" && mkdir -p "$GH_DIR/after"
   put repo '{"full_name":"o/r","default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":false}'
-  put actions_runs '{"workflow_runs":[{"check_suite_id":1,"name":"ci","event":"pull_request"},{"check_suite_id":2,"name":"ci","event":"pull_request"}]}'
+  local run='"path":".github/workflows/ci.yml","workflow_id":1,"event":"pull_request"'
+  put actions_runs '{"workflow_runs":[{"check_suite_id":1,"name":"first run",'"$run"'},{"check_suite_id":2,"name":"second run",'"$run"'},
+    {"check_suite_id":4,"path":".github/workflows/ci.yml","workflow_id":1,"event":"push"},
+    {"check_suite_id":5,"path":"dynamic/agents/copilot-pull-request-reviewer","workflow_id":2,"event":"dynamic"}]}'
   put "commits_${head}_check-runs" '{"check_runs":[{"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1},"started_at":"2026-01-02T00:00:00Z"}]}'
   put "commits_${head}_status" '{"statuses":[]}'
   put pulls_7 '{"state":"open","merged":false,"draft":false,"mergeable":true,
@@ -89,9 +92,13 @@ t merges 0 "^$merged$"
 [[ "$calls" == *"-X PUT repos/o/r/pulls/7/merge -f merge_method=squash -f sha=$head"* ]] \
   && [ "$(grep -cv '^api .*repos/o/r' <<<"$calls")" = 2 ] || fail "merges: gh calls"$'\n'"$calls"
 [ "$(grep -cE -- '--paginate .*/(check-runs|status|reviews|review_threads)' <<<"$calls")" = 4 ] \
-  && [[ "$calls" == *"actions/runs?head_sha=$msha&event=push"* ]] || fail "merges: pages or push runs"$'\n'"$calls"
+  && [[ "$calls" == *"actions/runs?head_sha=$msha&event=push"* ]] \
+  && [[ "$calls" == *"-H Accept: application/vnd.github.full+json repos/o/r/pulls/7"* ]] || fail "merges: pages, push runs or body HTML"$'\n'"$calls"
 t dry-run 0 '^OK \(dry-run\): would merge #7 with --squash$' --dry-run
 [[ "$calls" != *PUT* ]] || fail "dry-run: merged"
+for m in merge_commit rebase_merge; do
+  edit repo ".allow_squash_merge = false | .allow_$m = true"; t "method-$m" 0 "with --${m%%_*}\$" --dry-run
+done
 edit repo '.allow_merge_commit = true'; t two-merge-methods 1 'exactly one merge method'
 
 # Check runs and commit statuses
@@ -101,6 +108,9 @@ for c in timed_out action_required; do check_run completed "\"$c\""; t "check-$c
 check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
 check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
 check_run completed '"failure"' test 3; t check-of-another-workflow 1 'failed checks: test$'
+check_run completed '"failure"' test 4; t check-of-another-event 1 'failed checks: test$'
+check_run completed '"failure"' copilot 5; t check-of-an-agent 0 "$merged"
+check_run completed '"failure"' other 3; status success; t check-and-status-of-one-name 1 'failed checks: other$'
 check_run in_progress null; t check-running 1 'not passed in time: other$'
 check_run completed '"skipped"'; t other-check-skipped 0 "$merged"
 status error; t status-error 1 'failed checks: other$'
@@ -125,7 +135,7 @@ edit pulls_7 '.mergeable = false'; t conflicting 1 'not mergeable: CONFLICTING$'
 reviews '[["a","CHANGES_REQUESTED"],["b","APPROVED"],["a","COMMENTED"]]'; t changes-requested-by-one 1 'changes requested$'
 reviews '[["a","APPROVED"],["a","CHANGES_REQUESTED"]]'; t approved-then-changes 1 'changes requested$'
 reviews '[["a","CHANGES_REQUESTED"],["b","CHANGES_REQUESTED"],["a","APPROVED"],["b","DISMISSED"]]'; t changes-withdrawn 0 "$merged"
-# gh api --paginate prints one array per page.
+# Every array of the answer counts: gh may print one per page.
 reviews '[["a","APPROVED"]]'; echo '[{"user":{"login":"b"},"state":"CHANGES_REQUESTED"}]' >>"$GH_DIR/pulls_7_reviews"
 t changes-on-second-page 1 'changes requested$'
 put pulls_7_reviews; t reviews-unreadable 1 'cannot read PR$'
@@ -138,10 +148,19 @@ put pulls_7_ccr_review_threads '{}'; t threads-not-a-list 1 'cannot read review 
 put pulls_7_ccr_review_threads; t threads-unreadable 1 'cannot read review threads$'
 
 # Issues the body closes
-body "Refs <a data-hovercard-type=\"issue\" href=\"https://github.com/o/r/issues/5\">#5</a> $(closes o/x/issues/5) $(closes o/r/pull/5 pull_request)"
+body "Refs <a data-hovercard-type=\"issue\" href=\"https://github.com/o/r/issues/5\">#5</a> $(closes o/x/issues/5) $(closes o/r/pull/5 pull_request) $(closes o/r/issues/5 pull_request)"
 t closes-no-issue 1 'PR closes no issue$'
 body "$(closes o/r/issues/5) $(closes O/R/issues/6)"; put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'
 t needs-human 1 'issue #6 has ship:needs-human$'
+# A reference written as a Markdown link has its attributes in another order.
+body "$(closes o/r/issues/5) <span class=\"issue-keyword\">closes</span>: <a href=\"https://github.com/o/r/issues/6\" data-hovercard-type=\"issue\">#6</a>"
+put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t needs-human-markdown-link 1 'issue #6 has ship:needs-human$'
+a='<a data-hovercard-type="issue" href="https://github.com/o/r/issues'
+body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a>, $a/6\">#6</a>"
+put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t needs-human-in-a-list 1 'issue #6 has ship:needs-human$'
+body "$(closes o/r/issues/5) as in $a/6\">#6</a>"
+put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t mention-after-a-closed-issue 0 "$merged"
+body "$(closes o/r/issues/5) <span class=\"issue-keyword\">closes</span> #6"; t closing-keyword-without-link 1 'cannot read PR$'
 put issues_5; t issue-unreadable 1 'cannot read issue #5$'
 
 # The merge and what follows

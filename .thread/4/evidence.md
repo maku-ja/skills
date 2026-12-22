@@ -7,12 +7,12 @@
 | AC | 満たすコード | テストのケース・観測 |
 |---|---|---|
 | AC1 | merge.sh の切り替え、rest.sh の各関数、`merge_pr` | `merges`（PUT の引数と、REST 以外の呼び出しが最初の 2 回だけであること）、`dry-run` |
-| AC2 | rest.sh の `viewerDefaultMergeMethod` の組み立て | `two-merge-methods` |
-| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-of-another-workflow`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs` |
+| AC2 | rest.sh の `viewerDefaultMergeMethod` の組み立て | `method-merge_commit`, `method-rebase_merge`, `merges`（squash）, `two-merge-methods` |
+| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-of-another-workflow`, `check-of-another-event`, `check-and-status-of-one-name`, `check-of-an-agent`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs` |
 | AC4 | `pr_view` | `already-merged`, `fork`, `draft`, `other-base`, `head-moved`, `mergeable-unknown`, `conflicting` |
 | AC5 | `pr_view` の `reviewDecision` | `changes-requested-by-one`, `approved-then-changes`, `changes-withdrawn`, `changes-on-second-page`, `merges`（`--paginate` を渡した呼び出しの記録）, `reviews-unreadable` |
 | AC6 | `unresolved_threads` | `threads-resolved`, `thread-unresolved`, `thread-resolution-unknown`, `threads-not-a-list`, `threads-unreadable` |
-| AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`（キーワードの無い参照、別リポジトリ、PR）, `needs-human`, `issue-unreadable` |
+| AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`（キーワードの無い参照、別リポジトリ、PR）, `needs-human`, `needs-human-markdown-link`, `needs-human-in-a-list`, `mention-after-a-closed-issue`, `closing-keyword-without-link`, `issue-unreadable`, `merges`（`Accept` を渡した呼び出しの記録） |
 | AC8 | `merge_pr`, `pr_state`, `merge_commit`, `push_runs` | `merge-fails-but-merged`, `merge-fails`, `merge-result-unknown`, `post-merge-run-fails`, `merges`（`event=push` を渡した呼び出しの記録） |
 | AC9, AC10 | merge.sh の関数は変更前と同じ gh の呼び出し | 下の「通常の環境」。REST の `--dry-run` は `dry-run` |
 | AC11 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書を読んで照合 |
@@ -28,7 +28,7 @@
 
 ## 実行した結果
 
-- `tests/issue-queue/merge.test.sh`: 43 passed, 0 failed（macOS）。Linux は PR の CI
+- `tests/issue-queue/merge.test.sh`: 52 passed, 0 failed（macOS）。Linux は PR の CI
 - `scripts/sync.sh --check`、`bash -n`: 通過
 - shellcheck はこの環境に無く、実行していない
 
@@ -38,13 +38,15 @@
 
 ### 実際の API との比較
 
-`pr_checks` と `pr_view` の結果を、同じ PR の `gh pr checks`・`gh pr view` と比べた。
+`pr_checks` と `pr_view` の結果を、同じ PR の `gh pr checks`・`gh pr view` と比べ、次の PR で一致した。
 
-- maku-ja/kobayashi-shigen-scrap-manager の直近 24 本と maku-ja/skills #6・#7・#8: すべて一致
-- 同じワークフローが同じ SHA で複数回走った PR（biomejs/biome#12763・#12940、supabase/supabase#54957）: 一致
-- チェックが 340〜767 件ある PR（pytorch/pytorch#209852・#209910・#209974・#210045）: 一致
-- `GH-N` で閉じる PR（scipy/scipy#26875）と、コメントやコードの中にだけキーワードがある PR（OpenMontageInc/OpenMontage#1092、chojs23/concord#458）: 一致
-- php/php-src の 8 本: 5 本が一致。3 本は base がデフォルトブランチでなく、閉じる Issue だけが違った（ADR-004）
+- maku-ja/kobayashi-shigen-scrap-manager#1300・#1877・#1881
+- 同じワークフローが同じ SHA で複数回走った supabase/supabase#54957、`run-name` を使う home-assistant/core#194630、Copilot のレビューが走った cli/cli#15384・vercel/next.js#101598
+- チェックが 767 件ある pytorch/pytorch#209910
+- 閉じる参照が `GH-N` の scipy/scipy#26875、Markdown のリンクの cacack/my-family#2160・cli/cli#15384、カンマ区切りの rust-lang/rust-clippy#18254、コメントの URL の ggml-org/llama.cpp#35450
+- キーワードがコメントの中だけにある OpenMontageInc/OpenMontage#1092
+
+違ったのは php/php-src#26234（削除された Issue への参照、ADR-004）と、base がデフォルトブランチでない PR（ADR-004）。
 
 ### クラウドセッション
 
@@ -55,13 +57,14 @@ maku-ja/skills のクラウドセッションで 83f3901 を実行した。
 
 ## 変異
 
-rest.sh の写しに変異を 1 つずつ入れてテストを実行し、17 件すべてで失敗した。
+rest.sh の写しに変異を 1 つずつ入れてテストを実行し、すべてで失敗した。
 
-- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、ワークフローを区別しない、ワークフローでなく suite で区別する
+- マージ方式: merge と rebase の対応を入れ替える（2 件）
+- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、ワークフロー・イベント・commit status を区別しない（3 件）、ワークフローを id でなく実行の名前で区別する、エージェントの実行を数える
 - PR: Draft・head・base を読まない（3 件）、`--paginate` を外す
 - レビュー: レビュアーごとの最新ではなく最初を使う
 - スレッド: 解決状態が分からないスレッドを通す
-- Issue: 別リポジトリの参照を数える、リポジトリ名の大文字と小文字を区別する、キーワードの無い参照を数える
+- Issue: `Accept` を外す、別リポジトリの参照を数える、リポジトリ名の大文字と小文字を区別する、PR への参照を数える、カンマで続く参照を数えない、段落のすべての参照を数える、参照の無いキーワードを通す
 - マージ後: `event=push` を外す
 
 ## 観測していないもの

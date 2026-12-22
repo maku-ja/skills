@@ -88,7 +88,7 @@ disable-model-invocation: true
 - 終了コードは、0 がマージ済み（マージコミットの push で起きた実行が成功か、実行なし）か `--dry-run` で条件がそろった、1 がマージしていない、2 がマージ後の確認の失敗
 - `.claude/auto-merge.json` が base に無いか正しくないリポジトリでは、`merge.sh` は自動ではマージしない
 - GraphQL と `gh repo` / `gh pr` / `gh issue` / `gh run` が断られ、REST の `gh api` だけが通る環境（Claude Code のクラウドセッション）では、`merge.sh` は同じフォルダの `rest.sh` を読み込み、その回の確かめをすべて REST で行う。切り替わるのは `gh repo view` が失敗し、GraphQL も断られたとき。確かめる条件・順序・終了コードは同じで、次の点が変わる
-  - PR が閉じる Issue は、本文の close / fix / resolve のキーワードで GitHub が閉じると判定した、このリポジトリの Issue だけ。画面から手でつないだ Issue は拾わない
+  - PR が閉じる Issue は、本文の close / fix / resolve のキーワードで GitHub が閉じると判定した、このリポジトリの Issue だけ。画面から手でつないだ Issue は拾わない。削除された Issue を指していると断る
   - マージ方式は、リポジトリが許可している方式が 1 つのときだけそれを使う。複数を許可しているリポジトリではマージできない
   - 変更要求は、レビュアーごとの最新の承認・変更要求・却下から判断する
   - レビューのスレッドは、クラウドセッションにだけある `pulls/{番号}/ccr/review_threads` で読む。ほかの環境で GraphQL が断られると、スレッドを確かめられずに断る。解決済みと読めないスレッドは未解決として扱う

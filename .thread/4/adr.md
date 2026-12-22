@@ -53,10 +53,12 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。そのリンクだけを数える。
+`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。そのリンクと、カンマで続くリンクを数える。GitHub は 2 つ目以降に印を付けないが、`closingIssuesReferences` に含める PR がある（rust-lang/rust-clippy#18254）。印の後にリンクが無ければ断る。
 
 ### Consequences
 
 - 参照の書き方（`#N`・`GH-N`・`owner/repo#N`・URL）とコメント・コードの扱いは GitHub の判定に従う
-- HTML の印は API の文書に無い。印が変われば 1 件も拾えず、`PR closes no issue` で断る
+- HTML の印は API の文書に無い。印のクラスが無くなれば 1 件も拾えず、`PR closes no issue` で断る
+- カンマで続くリンクを GitHub が閉じるとみなさない場合は、数えすぎになる。ラベルを確かめる Issue が増えるだけで、断る側に倒れる
+- 削除された Issue にも印が残ることがあり、`cannot read issue #N` で断る（php/php-src#26234）
 - base がデフォルトブランチでない PR では、GraphQL は空を返し、HTML には印が付く。merge.sh はその前に base の違いで断る

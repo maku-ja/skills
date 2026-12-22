@@ -40,8 +40,17 @@ done
 [ -z "$yolo" ] || [ -z "$approved" ] || refuse "--yolo and --approved do not go together"
 
 # What the steps below read from and do on GitHub.
-# gh exits non-zero for pending or failed checks; the JSON is what counts.
-pr_checks() { gh pr checks "$pr" --json name,bucket 2>/dev/null; }
+# gh pr checks fails alike when the PR has no checks and when the read fails; only an empty
+# rollup means no checks. Otherwise this prints no array, and the errors go to stderr.
+pr_checks() {
+  local error
+  { error=$(gh pr checks "$pr" --json name,bucket 2>&1 >&3) && return; } 3>&1
+  if [ "$(gh pr view "$pr" --json statusCheckRollup | jq -c .statusCheckRollup)" = '[]' ]; then
+    echo '[]'
+  else
+    echo "$error" >&2
+  fi
+}
 pr_view() {
   gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences
 }
@@ -75,10 +84,13 @@ esac
 
 git fetch -q origin "$base" "pull/$pr/head" || refuse "git fetch failed"
 config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || config=
-if jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
+# -s, here and in step 1: without it jq 1.6 -e exits 0 for an empty input. length: a file with
+# several values is invalid.
+if jq -es 'length == 1 and (.[0]
+  | (.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
   and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
-  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1; then
+  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo"))' <<<"$config" >/dev/null 2>&1; then
   required=$(jq -c .requiredChecks <<<"$config")
   level=$(jq -r '.level // "standard"' <<<"$config")
 elif [ -n "$approved" ]; then
@@ -92,11 +104,13 @@ else
 fi
 [ -z "$yolo" ] || level=yolo
 
-# 1. Wait until every required check has appeared and nothing is pending.
+# 1. Wait until every required check has appeared and nothing is pending. Checks that cannot
+# be read count as pending, so they are read again and never pass for no checks.
 waited=0
 while :; do
   checks=$(pr_checks)
-  jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 || checks='[]'
+  jq -es '.[0] | type == "array"' <<<"$checks" >/dev/null 2>&1 \
+    || checks='[{"name": "checks that cannot be read", "bucket": "pending"}]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"
   waiting=$(jq -r --argjson r "$required" '

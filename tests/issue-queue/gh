@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Stub gh for merge.test.sh. It answers only `gh api [options] repos/o/r[/<path>][?<query>]`,
-# with the file of $GH_DIR named after the path (/ as _, "repo" for none), and fails where
-# there is no file. Options are ignored, except that after a PUT the files come from
-# $GH_DIR/after. Everything else fails, as GraphQL and the gh porcelain do in a cloud session.
+# Stub gh for merge.test.sh. It answers `gh api [options] repos/o/r[/<path>][?<query>]` with
+# the file of $GH_DIR named after the path (/ as _, "repo" for none), and every other command
+# with the file named after its first two words ("rollup" for the checks of `gh pr view`).
+# Without a file, or with an empty one, it fails, as GraphQL and the gh porcelain do in a cloud
+# session. Options are ignored, except that after a PUT the files come from $GH_DIR/after.
+# Once a file was asked for, <file>.next replaces it, if there is one.
 echo "$*" >>"$GH_DIR/calls"
-dir=$GH_DIR path=
+dir=$GH_DIR path=$1_$2
 [ ! -e "$dir/put" ] || dir=$dir/after
 for arg in "$@"; do
   case $arg in
     PUT) touch "$GH_DIR/put" ;;
     repos/o/r) path=repo ;;
     repos/o/r/*) path=${arg#repos/o/r/} path=${path%%\?*} path=${path//\//_} ;;
+    statusCheckRollup) path=rollup ;;
   esac
 done
-[ "${1:-}" = api ] && [ -n "$path" ] && cat "$dir/$path" 2>/dev/null
+if [ -s "$dir/$path" ]; then cat "$dir/$path"; else echo "gh: no $path" >&2; false; fi
+code=$?
+[ ! -e "$dir/$path.next" ] || mv "$dir/$path.next" "$dir/$path"
+exit $code

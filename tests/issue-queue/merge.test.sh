@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Tests how merge.sh reads GitHub where only REST works (skills/issue-queue/rest.sh).
-# A stub gh (./gh) answers each REST path with a file, and a local bare repository stands
-# in for origin. Each case changes the files of a PR that would merge, then runs merge.sh.
+# Tests how merge.sh reads GitHub where only REST works (skills/issue-queue/rest.sh), and
+# how it reads gh pr checks for an approved PR.
+# A stub gh (./gh) answers each REST path or gh command with a file, and a local bare
+# repository stands in for origin. Each case changes the files of a PR that would merge, then
+# runs merge.sh.
 # Needs bash, git and jq.
 #
 # Usage: tests/issue-queue/merge.test.sh
@@ -16,13 +18,18 @@ export PATH="$here:$PATH" GH_DIR=$tmp/gh MERGE_POLL=0 MERGE_TIMEOUT=0 MERGE_APPE
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-# origin o/r.git with main and PR 7, which adds one file and requires the check "test".
+# origin o/r.git with PR 7, which adds one file, and four bases: main requires the check
+# "test", no-config has no auto-merge.json, and bad-config and two-configs have an invalid one.
 git init -q --bare -b main "$tmp/o/r.git"
 git init -q -b main "$tmp/work" && cd "$tmp/work" || exit 1
-mkdir .claude && echo '{"requiredChecks":["test"]}' >.claude/auto-merge.json
+git commit -q --allow-empty -m root && git branch no-config && mkdir .claude
+echo '{"requiredChecks":["test"]}}' >.claude/auto-merge.json && git add -A && git commit -qm bad-config && git branch bad-config
+echo '{"requiredChecks":["test"]} {"requiredChecks":["test"]}' >.claude/auto-merge.json
+git commit -qam two-configs && git branch two-configs
+echo '{"requiredChecks":["test"]}' >.claude/auto-merge.json
 git add -A && git commit -qm base
 git checkout -qb pr && echo change >a.txt && git add -A && git commit -qm change
-git remote add origin "$tmp/o/r.git" && git push -q origin main pr:refs/pull/7/head || exit 1
+git remote add origin "$tmp/o/r.git" && git push -q origin main no-config bad-config two-configs pr:refs/pull/7/head || exit 1
 head=$(git rev-parse pr)
 msha=1111111111111111111111111111111111111111
 
@@ -215,6 +222,37 @@ edit after/actions_runs '.workflow_runs[0].conclusion = "failure"'; t post-merge
 edit after/actions_runs '.workflow_runs[0].conclusion = "failure"'; edit after/actions_workflows '.workflows = []'
 t post-merge-run-of-an-unlisted-workflow 2 "$msha: run of ci=failure$"
 for f in actions_runs actions_workflows; do put "after/$f"; t "post-merge-unreadable-${f#*_}" 2 'cannot list runs$'; done
+
+# gh pr checks of an approved PR. porcelain <base>: GraphQL and the gh porcelain work, the PR
+# goes to <base>, and its checks cannot be read.
+porcelain() {
+  put repo_view '{"nameWithOwner":"o/r","defaultBranchRef":{"name":"'"$1"'"},"viewerDefaultMergeMethod":"SQUASH"}'
+  put pr_view '{"state":"OPEN","isDraft":false,"isCrossRepository":false,"baseRefName":"'"$1"'","headRefOid":"'"$head"'","mergeable":"MERGEABLE"}'
+  put api_graphql false
+}
+checks() { echo "[{\"name\":\"test\",\"bucket\":\"$1\"}]"; }
+approved() { t "$1" "$2" "$3" "--approved --dry-run"; }
+# errors <text>: what the last run left on stderr.
+errors() { [ "$(cat "$tmp/stderr")" = "$1" ] || fail "stderr is not '$1'"$'\n'"$(cat "$tmp/stderr")"; }
+ok='^OK \(dry-run, approved\)' unread='checks that cannot be read'
+for base in no-config bad-config two-configs; do
+  porcelain $base; approved "unreadable-$base" 1 "not passed in time: $unread\$"
+  errors $'gh: no rollup\ngh: no pr_checks'
+  porcelain $base; put rollup '{"statusCheckRollup":[]}'; approved "no-checks-$base" 0 "$ok"
+  errors ''
+done
+porcelain no-config; put rollup '{"statusCheckRollup":[{"name":"test"}]}'; approved unreadable-with-a-check 1 "not passed in time: $unread\$"
+errors 'gh: no pr_checks'
+porcelain main; approved unreadable-with-config 1 "not passed in time: $unread, test\$"
+porcelain main; put rollup '{"statusCheckRollup":[]}'; approved no-checks-with-config 1 'not passed in time: test$'
+# Two reads.
+export MERGE_POLL=1 MERGE_TIMEOUT=1
+porcelain no-config; put pr_checks.next "$(checks pass)"; approved unreadable-then-pass 0 "$ok"
+porcelain no-config; put pr_checks.next "$(checks fail)"; approved unreadable-then-fail 1 'failed checks: test$'
+porcelain no-config; put pr_checks.next "$(checks pending)"; approved unreadable-then-pending 1 'not passed in time: test$'
+porcelain no-config; put pr_checks "$(checks pending)"; : >"$GH_DIR/pr_checks.next"
+approved pending-then-unreadable 1 "not passed in time: $unread\$"
+porcelain no-config; put rollup.next '{"statusCheckRollup":[]}'; approved unreadable-then-no-checks 0 "$ok"
 
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

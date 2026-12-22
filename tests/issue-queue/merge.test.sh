@@ -47,6 +47,7 @@ fixtures() {
   put actions_runs '{"workflow_runs":[{"check_suite_id":1,"name":"first run",'"$run"'},{"check_suite_id":2,"name":"second run",'"$run"'},
     {"check_suite_id":4,"path":".github/workflows/ci.yml","workflow_id":1,"event":"push"},
     {"check_suite_id":5,"path":"dynamic/agents/copilot-pull-request-reviewer","workflow_id":2,"event":"dynamic"}]}'
+  put actions_workflows '{"workflows":[{"id":1,"name":"ci"},{"id":2,"name":"other"}]}'
   put "commits_${head}_check-runs" '{"check_runs":[{"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1},"started_at":"2026-01-02T00:00:00Z"}]}'
   put "commits_${head}_status" '{"statuses":[]}'
   put pulls_7 '{"state":"open","merged":false,"draft":false,"mergeable":true,
@@ -107,10 +108,14 @@ check_run completed '"cancelled"'; t check-cancelled 1 'failed checks: other$'
 for c in timed_out action_required; do check_run completed "\"$c\""; t "check-$c" 1 'failed checks: other$'; done
 check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
 check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
-check_run completed '"failure"' test 3; t check-of-another-workflow 1 'failed checks: test$'
 check_run completed '"failure"' test 4; t check-of-another-event 1 'failed checks: test$'
 run_of() { put actions_runs "$(jq -c --arg path "$1" --arg event "$2" '.workflow_runs[3] += {$path, $event}' "$GH_DIR/actions_runs")"; }
-for path in agents/a copilot-swe-agent/copilot dependabot/update-graph; do
+run_of .github/workflows/b.yml pull_request; check_run completed '"failure"' test 5; t check-of-another-workflow 1 'failed checks: test$'
+# gh keeps one check for two workflows of one name.
+edit actions_workflows '.workflows[1].name = "ci"'
+run_of .github/workflows/b.yml pull_request; check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z
+t check-of-a-workflow-of-the-same-name 1 'not passed in time: test$'
+for path in agents/a codespaces/a copilot-swe-agent/copilot dependabot/update-graph; do
   run_of "dynamic/$path" dynamic; check_run completed '"failure"' other 5; t "check-of-${path%/*}" 0 "$merged"
 done
 for event in workflow_dispatch pull_request_review_comment create release; do
@@ -126,7 +131,7 @@ status pending; t status-pending 1 'not passed in time: other$'
 edit "commits_${head}_check-runs" '.check_runs[0].conclusion = "neutral"'; t required-check-neutral 1 'not passed in time: test$'
 edit "commits_${head}_check-runs" '.check_runs = []'; edit "commits_${head}_status" '.statuses = [{context: "test", state: "success"}]'
 t required-check-is-a-status 0 "$merged"
-for f in "commits_${head}_status" "commits_${head}_check-runs" actions_runs; do
+for f in "commits_${head}_status" "commits_${head}_check-runs" actions_runs actions_workflows; do
   put "$f"; t "unreadable-${f##*_}" 1 'not passed in time: checks that cannot be read, test$'
 done
 
@@ -164,8 +169,10 @@ t needs-human 1 'issue #6 has ship:needs-human$'
 body "$(closes o/r/issues/5) <span class=\"issue-keyword\">closes</span>: <a href=\"https://github.com/o/r/issues/6\" data-hovercard-type=\"issue\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t needs-human-markdown-link 1 'issue #6 has ship:needs-human$'
 a='<a data-hovercard-type="issue" href="https://github.com/o/r/issues'
-body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a>, $a/6\">#6</a>"
-put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t needs-human-in-a-list 1 'issue #6 has ship:needs-human$'
+for sep in , ''; do
+  body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a>$sep $a/6\">#6</a>"
+  put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t "needs-human-in-a-list-$sep" 1 'issue #6 has ship:needs-human$'
+done
 body "$(closes o/r/issues/5) as in $a/6\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t mention-after-a-closed-issue 0 "$merged"
 body "<span class=\"issue-keyword\">Closes</span> o/private#2<br> Related to $a/5\">#5</a>"

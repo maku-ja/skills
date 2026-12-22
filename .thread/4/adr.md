@@ -53,7 +53,7 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマで続くリンクを数える。GitHub は 2 つ目以降に印を付けないが、`closingIssuesReferences` に含める PR がある（rust-lang/rust-clippy#18254）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
+`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマか空白で続くリンクを数える。GitHub は 2 つ目以降に印を付けないが、`closingIssuesReferences` に含める（rust-lang/rust-clippy#18254、kubernetes/autoscaler#10913）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
 
 ### Consequences
 
@@ -62,7 +62,7 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 - 削除された Issue にも印が残ることがあり、`cannot read issue #N` で断る（php/php-src#26234）
 - base がデフォルトブランチでない PR では、GraphQL は空を返し、HTML には印が付く。merge.sh はその前に base の違いで断る
 
-## ADR-005: チェックのワークフローは id で区別する
+## ADR-005: チェックのワークフローは名前で区別する
 
 ### Context
 
@@ -70,8 +70,9 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`workflow_id` で区別する。ワークフローの名前を引く読みは足さない。
+`actions/workflows` の一覧を読み、実行の `workflow_id` から名前を引く。
 
 ### Consequences
 
-- 同じ名前のワークフローが複数あると、gh が捨てる方のチェックも数える（github/gh-aw#90988）。数えるチェックが増えるだけなので、gh が断る状態は REST でも断る
+- 読みが 1 つ増える
+- 変える前は `workflow_id` で区別し、gh との違いを SKILL.md に書いていた。同じ名前のワークフロー（github/gh-aw#90988）で、必須チェックが古い実行で成功し新しい実行でスキップされていると、gh は断り REST はマージする。数えるチェックが増えるだけなら断る側に倒れる、という前提が成り立たないので変えた

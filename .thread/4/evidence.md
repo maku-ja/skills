@@ -8,11 +8,11 @@
 |---|---|---|
 | AC1 | merge.sh の切り替え、rest.sh の各関数、`merge_pr` | `merges`（PUT の引数と、REST 以外の呼び出しが最初の 2 回だけであること）、`dry-run` |
 | AC2 | rest.sh の `viewerDefaultMergeMethod` の組み立て | `method-merge_commit`, `method-rebase_merge`, `merges`（squash）, `two-merge-methods` |
-| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-of-another-workflow`, `check-of-another-event`, `check-and-status-of-one-name`, `check-of-agents`, `check-of-copilot-swe-agent`, `check-of-dependabot`, `check-of-codeql`, `check-of-workflow_dispatch`, `check-of-pull_request_review_comment`, `check-of-create`, `check-of-release`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs` |
+| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-of-another-workflow`, `check-of-a-workflow-of-the-same-name`, `check-of-another-event`, `check-and-status-of-one-name`, `check-of-agents`, `check-of-codespaces`, `check-of-copilot-swe-agent`, `check-of-dependabot`, `check-of-codeql`, `check-of-workflow_dispatch`, `check-of-pull_request_review_comment`, `check-of-create`, `check-of-release`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs`, `unreadable-workflows` |
 | AC4 | `pr_view` | `already-merged`, `fork`, `draft`, `other-base`, `head-moved`, `mergeable-unknown`, `conflicting` |
 | AC5 | `pr_view` の `reviewDecision` | `changes-requested-by-one`, `approved-then-changes`, `changes-withdrawn`, `changes-on-second-page`, `merges`（`--paginate` を渡した呼び出しの記録）, `reviews-unreadable` |
 | AC6 | `unresolved_threads` | `threads-resolved`, `thread-unresolved`, `thread-resolution-unknown`, `threads-not-a-list`, `threads-unreadable` |
-| AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`（キーワードの無い参照、別リポジトリ、PR）, `needs-human`, `needs-human-markdown-link`, `needs-human-in-a-list`, `mention-after-a-closed-issue`, `mention-after-a-reference-without-link`, `reference-without-link`, `issue-unreadable`, `merges`（`Accept` を渡した呼び出しの記録） |
+| AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`（キーワードの無い参照、別リポジトリ、PR）, `needs-human`, `needs-human-markdown-link`, `needs-human-in-a-list-,`, `needs-human-in-a-list-`, `mention-after-a-closed-issue`, `mention-after-a-reference-without-link`, `reference-without-link`, `issue-unreadable`, `merges`（`Accept` を渡した呼び出しの記録） |
 | AC8 | `merge_pr`, `pr_state`, `merge_commit`, `push_runs` | `merge-fails-but-merged`, `merge-fails`, `merge-result-unknown`, `post-merge-run-fails`, `merges`（`event=push` を渡した呼び出しの記録） |
 | AC9, AC10 | merge.sh の関数は変更前と同じ gh の呼び出し | 下の「通常の環境」。REST の `--dry-run` は `dry-run` |
 | AC11 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書を読んで照合 |
@@ -28,7 +28,7 @@
 
 ## 実行した結果
 
-- `tests/issue-queue/merge.test.sh`: 60 passed, 0 failed（macOS）。Linux は PR の CI
+- `tests/issue-queue/merge.test.sh`: 64 passed, 0 failed（macOS）。Linux は PR の CI
 - `scripts/sync.sh --check`、`bash -n`: 通過
 - shellcheck はこの環境に無く、実行していない
 
@@ -41,25 +41,25 @@
 `pr_checks` と `pr_view` の結果を、同じ PR の `gh pr checks`・`gh pr view` と比べ、次の PR で一致した。
 
 - maku-ja/skills#6・#7・#8、maku-ja/kobayashi-shigen-scrap-manager#1300・#1877・#1881
-- 同じワークフローが同じ SHA で複数回走った supabase/supabase#54957、`run-name` を使う home-assistant/core#194630、チェックが 767 件ある pytorch/pytorch#209910
+- 同じワークフローが同じ SHA で複数回走った supabase/supabase#54957、`run-name` を使う home-assistant/core#194630、同じ名前のワークフローが 2 つある github/gh-aw#90988、チェックが 767 件ある pytorch/pytorch#209910
 - `gh pr checks` に出ない実行がある PR
   - `workflow_dispatch`: home-assistant/core#190036、github/gh-aw#91552、vercel/next.js#103416
   - `pull_request_review_comment`: anthropics/claude-code-action#2178・#2179・#2199・#2208、cloudflare/workers-sdk#17794、github/gh-aw#91313
   - Copilot のレビュー: cli/cli#15384、vercel/next.js#101598
   - Copilot のコーディングエージェント: cli/cli#15349、microsoft/vscode#345307、dotnet/runtime#133217・#136064
 - GitHub の設定で CodeQL が走った fastapi/fastapi#16992
-- 閉じる参照が `GH-N` の scipy/scipy#26875、Markdown のリンクの cacack/my-family#2160・cli/cli#15384、カンマ区切りの rust-lang/rust-clippy#18254、コメントの URL の ggml-org/llama.cpp#35450
+- 閉じる参照が `GH-N` の scipy/scipy#26875、Markdown のリンクの cacack/my-family#2160・cli/cli#15384、カンマ区切りの rust-lang/rust-clippy#18254、空白区切りの kubernetes/autoscaler#10913、コメントの URL の ggml-org/llama.cpp#35450
 - キーワードがコメントの中だけにある OpenMontageInc/OpenMontage#1092
 - 閉じる参照の先を見る権限が無い Felix-Ruh/agconflo#151、duyquangnvx/workflows#15、elastic/kibana#312383、LabKey/server#1586、auroralabs-loci/openssl#764、grafana/plugin-tools#3235
 
 違ったのは次の PR。
 
 - cloudflare/workers-sdk#17808: 画面から手でつないだ Issue（SKILL.md の「マージ」）
-- github/gh-aw#90988: 同じ名前のワークフローが 2 つ（ADR-005）
 - php/php-src#26234: 削除された Issue への参照（ADR-004）
 - base がデフォルトブランチでない PR（ADR-004）
+- epics-rs/epics-rs#115: `Closes #112, #113` の 2 つ目を gh が数えない
 
-`create`・`release`・Dependabot の実行は、それらが走ったコミットの `statusCheckRollup`（`gh pr checks` が読む GraphQL のフィールド）に無いことを確かめた。
+`create`・`release`・Dependabot・Codespaces の実行は、それらが走ったコミットの `statusCheckRollup`（`gh pr checks` が読む GraphQL のフィールド）に無いことを確かめた。
 
 ### クラウドセッション
 
@@ -73,11 +73,11 @@ maku-ja/skills のクラウドセッションで a486dd1 を実行した。
 rest.sh の写しに変異を 1 つずつ入れてテストを実行し、すべてで失敗した。
 
 - マージ方式: merge と rebase の対応を入れ替える（2 件）
-- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、ワークフロー・イベント・commit status を区別しない（3 件）、ワークフローを id でなく実行の名前で区別する、`gh pr checks` に出ない実行を数える（Copilot のレビュー・Copilot のコーディングエージェント・Dependabot とイベント 4 つの 7 件）、CodeQL の実行を数えない
+- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、ワークフロー・イベント・commit status を区別しない（3 件）、ワークフローを名前でなく id や実行の名前で区別する（2 件）、`gh pr checks` に出ない実行を数える（Copilot のレビュー・Copilot のコーディングエージェント・Dependabot・Codespaces とイベント 4 つの 8 件）、CodeQL の実行を数えない
 - PR: Draft・head・base を読まない（3 件）、`--paginate` を外す
 - レビュー: レビュアーごとの最新ではなく最初を使う
 - スレッド: 解決状態が分からないスレッドを通す
-- Issue: `Accept` を外す、別リポジトリの参照を数える、リポジトリ名の大文字と小文字を区別する、PR への参照を数える、カンマで続く参照を数えない、段落のすべての参照を数える、印の直後でないリンクを数える、コロンの後のリンクを数えない
+- Issue: `Accept` を外す、別リポジトリの参照を数える、リポジトリ名の大文字と小文字を区別する、PR への参照を数える、カンマや空白で続く参照を数えない（2 件）、段落のすべての参照を数える、印の直後でないリンクを数える、コロンの後のリンクを数えない
 - マージ後: `event=push` を外す
 
 ## 観測していないもの

@@ -21,14 +21,16 @@ get() {
 }
 
 # Check runs and commit statuses of the head, in the buckets of gh pr checks. Only the latest
-# run counts per name, workflow name and event. Runs that gh does not list do not count:
-# those of some events, and GitHub's own Copilot, Dependabot and Codespaces runs. If a read
-# fails, one pending check stands for all of them, so merge.sh waits instead of seeing no
-# checks.
+# run counts per name, workflow name and event, the worst one if several started together.
+# Runs that gh does not list do not count: those of some events, and GitHub's own Copilot,
+# Dependabot and Codespaces runs. A run's own name can come from run-name, so it stands for
+# the workflow's only where the list lacks the workflow, as it does an organization's required
+# ones. If a read fails, one pending check stands for all of them, so merge.sh waits instead
+# of seeing no checks.
 pr_checks() {
   local all
   all=$(get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}' \
-    && get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, id: .workflow_id,
+    && get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, id: .workflow_id, run: .name,
       event: (if (.event | IN("workflow_dispatch", "pull_request_review_comment", "create", "release"))
         or (.path | test("^dynamic/(agents|codespaces|copilot-[^/]*|dependabot)/")) then "unlisted" else .event end)}' \
     && get "commits/$sha/check-runs?filter=latest&per_page=100" '.check_runs[] | {name, suite: .check_suite.id,
@@ -36,23 +38,24 @@ pr_checks() {
     && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
     || all='{"name": "checks that cannot be read", "state": "pending"}'
   jq -s '(map(select(.title) | {key: "\(.id)", value: .title}) | from_entries) as $title
-    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"] // .id, .event]})
+    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"] // .run, .event]})
       | from_entries + {status: ["status"]}) as $workflow
     | map(select(.name) | .workflow = $workflow["\(.suite)"] | select(.workflow[1] != "unlisted"))
-    | group_by([.name, .workflow]) | map(max_by(.at // "9"))
-    | map({name, bucket: (.state | ascii_upcase
+    | map(.bucket = (.state | ascii_upcase
       | if . == "SUCCESS" then "pass"
         elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
         elif IN("ERROR", "FAILURE", "TIMED_OUT", "ACTION_REQUIRED") then "fail"
         elif . == "CANCELLED" then "cancel"
-        else "pending" end)})' <<<"$all"
+        else "pending" end))
+    | group_by([.name, .workflow])
+    | map(max_by([.at // "9", ({pass: 0, skipping: 1, pending: 2}[.bucket] // 3)]) | {name, bucket})' <<<"$all"
 }
 
 # reviewDecision: whether some reviewer's latest approval, change request or dismissal
 # is a change request. closingIssuesReferences: GitHub marks the closing keywords it honours
-# in the body's HTML; the issues of this repository in the link, or the links separated by
-# commas or spaces, right after each. A reference it cannot open is no link, and gh leaves
-# it out too.
+# in the body's HTML; the issues of this repository in the link right after each, and in the
+# references listed after that with commas or spaces. A Markdown link (no issue-link class)
+# does not continue a list, and a reference that GitHub cannot open is no link.
 pr_view() {
   local view reviews
   view=$(gh api -H "Accept: application/vnd.github.full+json" "repos/$name/pulls/$pr") \
@@ -68,7 +71,7 @@ pr_view() {
       | group_by(.user.login) | map(last)
       | if any(.state == "CHANGES_REQUESTED") then "CHANGES_REQUESTED" else null end),
     closingIssuesReferences: [.body_html // "" | split("<span[^>]*issue-keyword[^>]*>"; null)[1:][]
-      | select(test("^[^<]*</span>[\\s:]*<a ")) | sub("</a>(?!\\s*,?\\s*<a )[\\s\\S]*"; "") | scan("<a [^>]*>")
+      | select(test("^[^<]*</span>[\\s:]*<a ")) | sub("</a>(?!\\s*,?\\s*<a [^>]*issue-link)[\\s\\S]*"; "") | scan("<a [^>]*>")
       | select(contains("data-hovercard-type=\"issue\""))
       | scan(" href=\"https://github\\.com/([^/\"]+/[^/\"]+)/issues/([0-9]+)")
       | select((.[0] | ascii_downcase) == ($name | ascii_downcase)) | {number: (.[1] | tonumber)}]

@@ -53,12 +53,13 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマか空白で続くリンクを数える。GitHub は 2 つ目以降に印を付けないが、`closingIssuesReferences` に含める（rust-lang/rust-clippy#18254、kubernetes/autoscaler#10913）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
+`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマか空白で続く参照を数える。続く参照に印は付かないが、2026 年 12 月に作られた PR では `closingIssuesReferences` に入る（rust-lang/rust-clippy#18254、kubernetes/autoscaler#10913）。続くのが Markdown のリンクなら入らない（scramb/memory-manager#301）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
 
 ### Consequences
 
 - 参照の書き方（`#N`・`GH-N`・`owner/repo#N`・URL）とコメント・コードの扱いは GitHub の判定に従う
 - HTML の印は API の文書に無い。印のクラスが無くなれば 1 件も拾えず、`PR closes no issue` で断る
+- 2026 年 10 月までに作られた PR では、続く参照は `closingIssuesReferences` に入らず（epics-rs/epics-rs#115）、REST の方が多く数える
 - 削除された Issue にも印が残ることがあり、`cannot read issue #N` で断る（php/php-src#26234）
 - base がデフォルトブランチでない PR では、GraphQL は空を返し、HTML には印が付く。merge.sh はその前に base の違いで断る
 
@@ -70,9 +71,11 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`actions/workflows` の一覧を読み、実行の `workflow_id` から名前を引く。
+`actions/workflows` の一覧を読み、実行の `workflow_id` から名前を引く。一覧に無いワークフロー（組織の必須ワークフロー）は、実行の `name` を使う（grafana/grafana#140636 で gh の返す名前と同じ）。
 
 ### Consequences
 
 - 読みが 1 つ増える
+- gh は同時に始まった実行のどちらを残すか決まっていない。REST は悪い方（失敗・取り消し、実行中、スキップ、成功の順）を残す
+- 一覧に無いワークフローが `run-name` を使うと、実行ごとに別のワークフローとして数える
 - 変える前は `workflow_id` で区別し、gh との違いを SKILL.md に書いていた。同じ名前のワークフロー（github/gh-aw#90988）で、必須チェックが古い実行で成功し新しい実行でスキップされていると、gh は断り REST はマージする。数えるチェックが増えるだけなら断る側に倒れる、という前提が成り立たないので変えた

@@ -12,7 +12,7 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Consequences
 
-- merge.sh は 220 行で、変更前との差は関数の定義と読み込みの数行。REST の読み方は rest.sh（84 行）にまとまる
+- merge.sh の変更前との差は関数の定義と読み込みの数行。REST の読み方は rest.sh にまとまる
 - `npx skills add` はスキルのフォルダごとに入れるので、rest.sh は merge.sh と同じフォルダに置き、merge.sh の場所から探す
 - GraphQL の問い合わせで確かめてから切り替えるので、GraphQL が使える環境で `gh repo view` が一時的に失敗しても、今と同じく `cannot read repository` で断る
 - REST の読みは gh の `--jq` ではなく jq で行う。テストのスタブが応答を返すだけで済み、テストと本番で同じ jq が動く
@@ -29,19 +29,34 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Consequences
 
-- スタブ 16 行、テスト 132 行、36 件
 - GraphQL が使える環境の挙動はこのテストでは確かめない。変更前と同じであることは、以前のテスト一式を `BASELINE` 付きで 1 回実行して確かめた（`evidence.md`）
-- `--paginate` や `event=push` を渡していることは、スタブがオプションと問い合わせ文字列を見ないので確かめない
+- スタブはオプションと問い合わせ文字列を見ないので、`--paginate` と `event=push` は、渡した呼び出しの記録で確かめる
 
 ## ADR-003: REST で読み切れないものは断る側に倒す
 
 ### Decision
 
-- 本文のキーワードが PR の番号・存在しない番号を指すとき、その番号を飛ばさずに `cannot read issue #N` で断る（GraphQL の `closingIssuesReferences` はそれらを含めない）
 - 解決済みと読めないスレッド（解決状態のフィールドが無い）は未解決として断る
 - チェックは PR の今の head ではなく、渡された SHA のものを読む。head が動いていれば、その後の PR の状態の確かめで断る
+- チェックの読みのどれかが失敗したら、pending のチェックが 1 つあるとみなす。空にすると、設定なしの `--approved` で「チェック無し」と区別できずにマージする
 
 ### Consequences
 
 - いずれもマージしない側の違いで、終了コードは 1 のまま。断る理由の文言が GraphQL のときと違うことがある
 - origin の URL から owner/repo を取れないときは、リポジトリの読みが失敗して `cannot read repository` で断る
+
+## ADR-004: 閉じる Issue は本文の HTML にある GitHub の印から読む
+
+### Context
+
+`closingIssuesReferences` は REST に無い。Issue の試作と最初の版は、本文の Markdown を正規表現で走査していた。GitHub の判定と食い違い、HTML コメントやコードの中のキーワードを数え、`GH-N` の形を落とした。前者は Issue を閉じない PR を、後者は `ship:needs-human` の Issue を閉じる PR をマージさせる。
+
+### Decision
+
+`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。そのリンクだけを数える。
+
+### Consequences
+
+- 参照の書き方（`#N`・`GH-N`・`owner/repo#N`・URL）とコメント・コードの扱いは GitHub の判定に従う
+- HTML の印は API の文書に無い。印が変われば 1 件も拾えず、`PR closes no issue` で断る
+- base がデフォルトブランチでない PR では、GraphQL は空を返し、HTML には印が付く。merge.sh はその前に base の違いで断る

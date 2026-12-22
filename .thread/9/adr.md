@@ -28,4 +28,5 @@ Issue は `merge.sh` の `pr_checks` を `rest.sh` と同じ形（pending のチ
 
 ### Consequences
 
+- 配列かどうかは `jq -e` の終了コードでなく出力で決める。jq 1.6 は空の入力に終了コード 0 を返し、読めなかったときも、設定が無いときの設定の検査も通ってしまう
 - 設定が正しいときも、読めないまま時間切れになると理由に `checks that cannot be read` が加わる。判定と終了コードは変わらない

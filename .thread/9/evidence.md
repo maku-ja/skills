@@ -19,7 +19,7 @@
 
 ## 実行した結果
 
-- `tests/issue-queue/merge.test.sh`: 93 passed, 0 failed（macOS）。`scripts/sync.sh --check`: 通過
+- `tests/issue-queue/merge.test.sh`: 93 passed, 0 failed（macOS の jq 1.7.1 と jq 1.6）。CI は jq 1.6 を用意しないので、1.6 は手元の実行だけで確かめた。`scripts/sync.sh --check`: 通過
 - 変更前（da930f6）の merge.sh に `gh pr checks` のケースを実行すると、`unreadable-no-config`・`unreadable-bad-config`・`unreadable-with-a-check`・`unreadable-with-config`・`unreadable-then-fail`・`unreadable-then-pending`・`pending-then-unreadable` が失敗した。`unreadable-with-config` の違いは理由の文言だけ
 - shellcheck はこの環境に無く、実行していない
 
@@ -43,6 +43,7 @@ gh 2.106.0 で `pr_checks` を実行した。
 merge.sh の写しに 1 つずつ入れてテストを実行し、すべてで失敗した。
 
 - `statusCheckRollup` を読まない
-- 空でない `statusCheckRollup` も通す、「チェックが無い」に読み替える（2 件）
+- 空でない `statusCheckRollup` を「チェックが無い」とする、どんな結果も「チェックが無い」とする（2 件）
 - 読めないとき、空の配列に置き換える、失敗のチェックに置き換える（2 件）
+- 2 か所の `jq` の判定を、それぞれ `jq -e` の終了コードに戻す（2 件。jq 1.6 で実行）
 - `gh pr checks` のエラーを出さない、「チェックが無い」ときにも出す（2 件）

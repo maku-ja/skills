@@ -45,8 +45,11 @@ done
 pr_checks() {
   local error
   { error=$(gh pr checks "$pr" --json name,bucket 2>&1 >&3) && return; } 3>&1
-  gh pr view "$pr" --json statusCheckRollup | jq -e '.statusCheckRollup | select(. == [])' \
-    || echo "$error" >&2
+  if [ "$(gh pr view "$pr" --json statusCheckRollup | jq -c .statusCheckRollup)" = '[]' ]; then
+    echo '[]'
+  else
+    echo "$error" >&2
+  fi
 }
 pr_view() {
   gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences
@@ -81,10 +84,11 @@ esac
 
 git fetch -q origin "$base" "pull/$pr/head" || refuse "git fetch failed"
 config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || config=
-if jq -e '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
+# Here and in step 1, not jq -e: jq 1.6 exits 0 for an empty input.
+if [ "$(jq '(.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
   and ((.maxLines // 1000) | type == "number" and . > 0 and . == floor)
-  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" >/dev/null 2>&1; then
+  and ((.level // "standard") | . == "standard" or . == "strict" or . == "yolo")' <<<"$config" 2>/dev/null)" = true ]; then
   required=$(jq -c .requiredChecks <<<"$config")
   level=$(jq -r '.level // "standard"' <<<"$config")
 elif [ -n "$approved" ]; then
@@ -103,7 +107,7 @@ fi
 waited=0
 while :; do
   checks=$(pr_checks)
-  jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 \
+  [ "$(jq 'type == "array"' <<<"$checks" 2>/dev/null)" = true ] \
     || checks='[{"name": "checks that cannot be read", "bucket": "pending"}]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"

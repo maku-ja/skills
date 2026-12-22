@@ -30,6 +30,6 @@ AC1〜AC4 は `gh pr checks` を使う環境のもの。「設定なし」は、
 
 ## スコープ
 
-- 対象: `merge.sh`・`rest.sh` のチェックの読み、`skills/issue-queue/SKILL.md` の断られた PR の扱い、`tests/issue-queue/`、README のテストの説明
+- 対象: `merge.sh`・`rest.sh` のチェックの読み、設定が無いときに jq 1.6 で検査を通ること（AC1・AC2 を満たせない）、`skills/issue-queue/SKILL.md` の断られた PR の扱い、`tests/issue-queue/`、README のテストの説明
 - 対象外: PR の作成直後など、チェックがまだ登録されていない PR を「チェックが無い」と読むこと（変更前と同じ）
 - `gh pr checks` を使う環境のテストは、チェックの読みと `--approved` の組み合わせだけを足す。それ以外にテストを足さないこと（`.thread/4/plan.md`）は変えない

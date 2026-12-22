@@ -20,20 +20,21 @@ get() {
   out=$(gh api --paginate "repos/$name/$1") && jq -r "$2" <<<"$out"
 }
 
-# Check runs and commit statuses of the head, in the buckets of gh pr checks. Like gh, only
-# the latest run counts per name, workflow and event, and GitHub's agents (Copilot review)
-# do not count. If a read fails, one pending check stands for all of them, so merge.sh
-# waits instead of seeing no checks.
+# Check runs and commit statuses of the head, in the buckets of gh pr checks. Only the latest
+# run counts per name, workflow and event. Runs that gh does not list do not count: those of
+# some events, and GitHub's own Copilot and Dependabot runs. If a read fails, one pending check
+# stands for all of them, so merge.sh waits instead of seeing no checks.
 pr_checks() {
   local all
   all=$(get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id,
-      workflow: (if .path | startswith("dynamic/agents/") then "agent" else [.workflow_id, .event] end)}' \
+      workflow: (if (.event | IN("workflow_dispatch", "pull_request_review_comment", "create", "release"))
+        or (.path | test("^dynamic/(agents|copilot-[^/]*|dependabot)/")) then "unlisted" else [.workflow_id, .event] end)}' \
     && get "commits/$sha/check-runs?filter=latest&per_page=100" '.check_runs[] | {name, suite: .check_suite.id,
       at: .started_at, state: (if .status == "completed" then .conclusion else .status end)}' \
     && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
     || all='{"name": "checks that cannot be read", "state": "pending"}'
   jq -s '(map(select(.workflow) | {key: "\(.suite)", value: .workflow}) | from_entries + {status: "status"}) as $workflow
-    | map(select(.name) | .workflow = $workflow["\(.suite)"] | select(.workflow != "agent"))
+    | map(select(.name) | .workflow = $workflow["\(.suite)"] | select(.workflow != "unlisted"))
     | group_by([.name, .workflow]) | map(max_by(.at // "9"))
     | map({name, bucket: (.state | ascii_upcase
       | if . == "SUCCESS" then "pass"
@@ -46,7 +47,7 @@ pr_checks() {
 # reviewDecision: whether some reviewer's latest approval, change request or dismissal
 # is a change request. closingIssuesReferences: GitHub marks the closing keywords it honours
 # in the body's HTML; the issues of this repository in the link, or the comma-separated
-# links, after each.
+# links, right after each. A reference it cannot open is no link, and gh leaves it out too.
 pr_view() {
   local view reviews
   view=$(gh api -H "Accept: application/vnd.github.full+json" "repos/$name/pulls/$pr") \
@@ -62,8 +63,7 @@ pr_view() {
       | group_by(.user.login) | map(last)
       | if any(.state == "CHANGES_REQUESTED") then "CHANGES_REQUESTED" else null end),
     closingIssuesReferences: [.body_html // "" | split("<span[^>]*issue-keyword[^>]*>"; null)[1:][]
-      | [sub("</a>(?!\\s*,\\s*<a )[\\s\\S]*"; "") | scan("<a [^>]*>")]
-      | if . == [] then error("no link after a closing keyword") else .[] end
+      | select(test("^[^<]*</span>[\\s:]*<a ")) | sub("</a>(?!\\s*,\\s*<a )[\\s\\S]*"; "") | scan("<a [^>]*>")
       | select(contains("data-hovercard-type=\"issue\""))
       | scan(" href=\"https://github\\.com/([^/\"]+/[^/\"]+)/issues/([0-9]+)")
       | select((.[0] | ascii_downcase) == ($name | ascii_downcase)) | {number: (.[1] | tonumber)}]

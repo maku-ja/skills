@@ -109,7 +109,15 @@ check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
 check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
 check_run completed '"failure"' test 3; t check-of-another-workflow 1 'failed checks: test$'
 check_run completed '"failure"' test 4; t check-of-another-event 1 'failed checks: test$'
-check_run completed '"failure"' copilot 5; t check-of-an-agent 0 "$merged"
+run_of() { put actions_runs "$(jq -c --arg path "$1" --arg event "$2" '.workflow_runs[3] += {$path, $event}' "$GH_DIR/actions_runs")"; }
+for path in agents/a copilot-swe-agent/copilot dependabot/update-graph; do
+  run_of "dynamic/$path" dynamic; check_run completed '"failure"' other 5; t "check-of-${path%/*}" 0 "$merged"
+done
+for event in workflow_dispatch pull_request_review_comment create release; do
+  run_of .github/workflows/ci.yml $event; check_run completed '"failure"' other 5; t "check-of-$event" 0 "$merged"
+done
+run_of dynamic/github-code-scanning/codeql dynamic
+check_run completed '"failure"' other 5; t check-of-codeql 1 'failed checks: other$'
 check_run completed '"failure"' other 3; status success; t check-and-status-of-one-name 1 'failed checks: other$'
 check_run in_progress null; t check-running 1 'not passed in time: other$'
 check_run completed '"skipped"'; t other-check-skipped 0 "$merged"
@@ -160,7 +168,9 @@ body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a>, $a/6\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t needs-human-in-a-list 1 'issue #6 has ship:needs-human$'
 body "$(closes o/r/issues/5) as in $a/6\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t mention-after-a-closed-issue 0 "$merged"
-body "$(closes o/r/issues/5) <span class=\"issue-keyword\">closes</span> #6"; t closing-keyword-without-link 1 'cannot read PR$'
+body "<span class=\"issue-keyword\">Closes</span> o/private#2<br> Related to $a/5\">#5</a>"
+t mention-after-a-reference-without-link 1 'PR closes no issue$'
+body "$(closes o/r/issues/5) <span class=\"issue-keyword\">Closes</span> o/private#2"; t reference-without-link 0 "$merged"
 put issues_5; t issue-unreadable 1 'cannot read issue #5$'
 
 # The merge and what follows

@@ -84,7 +84,8 @@ esac
 
 git fetch -q origin "$base" "pull/$pr/head" || refuse "git fetch failed"
 config=$(git show "origin/$base:.claude/auto-merge.json" 2>/dev/null) || config=
-# Here and in step 1, -s and length: without them jq 1.6 -e exits 0 for an empty input.
+# -s, here and in step 1: without it jq 1.6 -e exits 0 for an empty input. length: a file with
+# several values is invalid.
 if jq -es 'length == 1 and (.[0]
   | (.requiredChecks | type == "array" and length > 0 and all(type == "string"))
   and ((.humanPaths // []) | type == "array" and all(type == "string"))
@@ -108,7 +109,7 @@ fi
 waited=0
 while :; do
   checks=$(pr_checks)
-  jq -es 'length == 1 and (.[0] | type == "array")' <<<"$checks" >/dev/null 2>&1 \
+  jq -es '.[0] | type == "array"' <<<"$checks" >/dev/null 2>&1 \
     || checks='[{"name": "checks that cannot be read", "bucket": "pending"}]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"

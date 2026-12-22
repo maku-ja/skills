@@ -18,16 +18,18 @@ export PATH="$here:$PATH" GH_DIR=$tmp/gh MERGE_POLL=0 MERGE_TIMEOUT=0 MERGE_APPE
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 
-# origin o/r.git with PR 7, which adds one file, and three bases: main requires the check
-# "test", no-config has no auto-merge.json, and bad-config has an invalid one.
+# origin o/r.git with PR 7, which adds one file, and four bases: main requires the check
+# "test", no-config has no auto-merge.json, and bad-config and two-configs have an invalid one.
 git init -q --bare -b main "$tmp/o/r.git"
 git init -q -b main "$tmp/work" && cd "$tmp/work" || exit 1
 git commit -q --allow-empty -m root && git branch no-config && mkdir .claude
 echo '{"requiredChecks":["test"]}}' >.claude/auto-merge.json && git add -A && git commit -qm bad-config && git branch bad-config
+echo '{"requiredChecks":["test"]} {"requiredChecks":["test"]}' >.claude/auto-merge.json
+git commit -qam two-configs && git branch two-configs
 echo '{"requiredChecks":["test"]}' >.claude/auto-merge.json
 git add -A && git commit -qm base
 git checkout -qb pr && echo change >a.txt && git add -A && git commit -qm change
-git remote add origin "$tmp/o/r.git" && git push -q origin main no-config bad-config pr:refs/pull/7/head || exit 1
+git remote add origin "$tmp/o/r.git" && git push -q origin main no-config bad-config two-configs pr:refs/pull/7/head || exit 1
 head=$(git rev-parse pr)
 msha=1111111111111111111111111111111111111111
 
@@ -233,7 +235,7 @@ approved() { t "$1" "$2" "$3" "--approved --dry-run"; }
 # errors <text>: what the last run left on stderr.
 errors() { [ "$(cat "$tmp/stderr")" = "$1" ] || fail "stderr is not '$1'"$'\n'"$(cat "$tmp/stderr")"; }
 ok='^OK \(dry-run, approved\)' unread='checks that cannot be read'
-for base in no-config bad-config; do
+for base in no-config bad-config two-configs; do
   porcelain $base; approved "unreadable-$base" 1 "not passed in time: $unread\$"
   errors $'gh: no rollup\ngh: no pr_checks'
   porcelain $base; put rollup '{"statusCheckRollup":[]}'; approved "no-checks-$base" 0 "$ok"

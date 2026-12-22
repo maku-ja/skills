@@ -30,3 +30,7 @@ merge.sh は GitHub の読み書きを関数（`pr_checks`・`pr_view`・`unreso
 - 対象: `skills/issue-queue/merge.sh`・`rest.sh`・`SKILL.md`、`skills/merge-gate/SKILL.md` の head と base の取り方 1 行、`tests/issue-queue/`（`merge.test.sh` と `gh` のスタブ）、CI の 1 ステップ、README の 1 行
 - テストの対象は REST の応答の読み方だけ。GraphQL が使える環境、`--yolo`・`--approved` の組み合わせ、条件の順序、設定の検査は変更前からあるコードで、テストを足さない
 - 対象外: クラウドセッションの実際の応答（この環境からは観測できない）、試作の `--human-approved`
+
+## ユーザーの答え
+
+- 「小さなスクリプトの割に重すぎる」「大きくなりすぎているのでは」: REST の読み方を別ファイルに分けて merge.sh を元の形に近づけ、テストは REST の応答の読み方だけに絞る案を示した。答えは、その案での設計と実装の依頼。両モードの組み合わせ・条件の順序・設定の検査のテストは置かない

@@ -65,7 +65,7 @@
 
 ### クラウドセッション
 
-maku-ja/skills のクラウドセッションで 5b20058 を実行した。
+maku-ja/skills のクラウドセッションで 63f4f3a を実行した。
 
 - `gh repo view` と GraphQL が 403 で断られ、merge.sh は rest.sh に切り替わった。このリポジトリはマージ方式を複数許可しているので、`--dry-run` は `the repository must allow exactly one merge method when only REST works` と終了コード 1
 - rest.sh の読み取りの関数を #6・#7・#8 に対して個別に呼ぶと、PR の状態・チェック・閉じる Issue とラベル・マージコミット・マージ後の実行を読めた。`ccr/review_threads` は 3 本とも空の配列

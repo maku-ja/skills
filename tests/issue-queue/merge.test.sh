@@ -108,20 +108,28 @@ check_run completed '"cancelled"'; t check-cancelled 1 'failed checks: other$'
 for c in timed_out action_required; do check_run completed "\"$c\""; t "check-$c" 1 'failed checks: other$'; done
 check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
 check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
-for c in completed-failure completed-cancelled completed-skipped in_progress-; do
-  check_run "${c%-*}" "\"${c#*-}\"" test 2 2026-01-02T00:00:00Z; edit "commits_${head}_check-runs" '.check_runs |= reverse'
-  t "check-started-together-$c" 1 ': test$'
-done
+# Of runs that started together the worst counts, wherever it is in the answer.
+together() {
+  edit "commits_${head}_check-runs" ".check_runs |= map(select(.name != \"$1\"))"
+  check_run "${2%-*}" "\"${2#*-}\"" "$1" 1; check_run "${3%-*}" "\"${3#*-}\"" "$1" 2; t "together-$2-$3" 1 "$4: $1\$"
+}
+together other completed-failure in_progress- 'failed checks'
+together other completed-cancelled in_progress- 'failed checks'
+together other in_progress- completed-skipped 'not passed in time'
+together test completed-skipped completed-success 'not passed in time'
 check_run completed '"failure"' test 4; t check-of-another-event 1 'failed checks: test$'
 run_of() { put actions_runs "$(jq -c --arg path "$1" --arg event "$2" '.workflow_runs[3] += {$path, $event}' "$GH_DIR/actions_runs")"; }
 run_of .github/workflows/b.yml pull_request; check_run completed '"failure"' test 5; t check-of-another-workflow 1 'failed checks: test$'
+run_of .github/workflows/b.yml pull_request; check_run completed '"skipped"' test 5; t check-skipped-in-another-workflow 0 "$merged"
 # gh keeps one check for two workflows of one name.
 edit actions_workflows '.workflows[1].name = "ci"'
 run_of .github/workflows/b.yml pull_request; check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z
 t check-of-a-workflow-of-the-same-name 1 'not passed in time: test$'
+edit actions_workflows '.workflows[1].name = "ci"'
+run_of .github/workflows/b.yml pull_request; check_run completed '"failure"' test 5; t check-superseded-by-the-same-name 0 "$merged"
 edit actions_workflows 'del(.workflows[1])'
-run_of .github/workflows/b.yml pull_request; edit actions_runs '.workflow_runs[3].name = "ci"'
-check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z; t check-of-an-unlisted-workflow 1 'not passed in time: test$'
+run_of .github/workflows/b.yml pull_request; check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z
+t check-of-an-unlisted-workflow 1 'not passed in time: test$'
 edit actions_workflows '.workflows = []'; check_run completed '"failure"' test 2; t check-superseded-in-an-unlisted-workflow 0 "$merged"
 for path in agents/a codespaces/a copilot-swe-agent/copilot dependabot/update-graph; do
   run_of "dynamic/$path" dynamic; check_run completed '"failure"' other 5; t "check-of-${path%/*}" 0 "$merged"
@@ -181,7 +189,7 @@ for sep in , ''; do
   body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a>$sep $a/6\">#6</a>"
   put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t "needs-human-in-a-list-$sep" 1 'issue #6 has ship:needs-human$'
 done
-body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a> <a data-hovercard-type=\"issue\" href=\"https://github.com/o/r/issues/6\">#6</a>"
+body "<span class=\"issue-keyword\">Closes</span> $a/5\">#5</a> <a data-hovercard-type=\"issue\" href=\"https://github.com/o/r/issues/6#issue-link\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t markdown-link-after-a-closed-issue 0 "$merged"
 body "$(closes o/r/issues/5) as in $a/6\">#6</a>"
 put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'; t mention-after-a-closed-issue 0 "$merged"

@@ -53,7 +53,7 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマか空白で続く参照を数える。続く参照に印は付かないが、2026 年 12 月に作られた PR では `closingIssuesReferences` に入る（rust-lang/rust-clippy#18254、kubernetes/autoscaler#10913）。続くのが Markdown のリンクなら入らない（scramb/memory-manager#301）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
+`Accept: application/vnd.github.full+json` で返る `body_html` を読む。GitHub は、閉じると判定したキーワードに `issue-keyword` のクラスを付け、参照を Issue へのリンクにする。印の直後のリンクと、それにカンマか空白で続く参照を数える。続く参照に印は付かないが、2026 年 12 月に作られた PR では `closingIssuesReferences` に入る（rust-lang/rust-clippy#18254、kubernetes/autoscaler#10913）。続くのが Markdown のリンクなら入らない（syashin90/ai-for-developers-project-387#15）。印の直後にリンクが無いのは、見る権限の無いリポジトリの Issue への参照で、`closingIssuesReferences` にも入らない（Felix-Ruh/agconflo#151、duyquangnvx/workflows#15）。
 
 ### Consequences
 
@@ -71,11 +71,16 @@ merge.sh は GitHub の読み書きを、変更前と同じ gh の呼び出し�
 
 ### Decision
 
-`actions/workflows` の一覧を読み、実行の `workflow_id` から名前を引く。一覧に無いワークフロー（組織の必須ワークフロー）は、実行の `name` を id ごとに 1 つ選んで使う（grafana/grafana#140636 で gh の返す名前と同じ）。
+`actions/workflows` の一覧を読み、実行の `workflow_id` から名前を引く。
+
+一覧に無いワークフロー（組織の必須ワークフローなど）は id で区別し、そのチェックと同じ名前のチェックは、ワークフローを問わずいちばん悪い結果だけを数える。悪い順は、失敗・取り消し、実行中、スキップ、成功。同時に始まった実行も同じ順で 1 つを残す（gh はどちらを残すか決まっていない）。
 
 ### Consequences
 
 - 読みが 1 つ増える
-- gh は同時に始まった実行のどちらを残すか決まっていない。REST は悪い方（失敗・取り消し、実行中、スキップ、成功の順）を残す
-- 一覧に無いワークフローが `run-name` を使うと、同じ名前のほかのワークフローと別に数える。必須チェックが両方にあり、古い方が成功で新しい方がスキップなら、gh は断り REST はマージする
-- 変える前は `workflow_id` で区別し、gh との違いを SKILL.md に書いていた。同じ名前のワークフロー（github/gh-aw#90988）で、必須チェックが古い実行で成功し新しい実行でスキップされていると、gh は断り REST はマージする。数えるチェックが増えるだけなら断る側に倒れる、という前提が成り立たないので変えた
+- 一覧に無いワークフローのチェックと同じ名前のチェックがあると、gh なら通る PR を断ることがある。gh が残すチェックはどれも REST の候補に入るので、逆は起きない
+
+### 変える前の案
+
+- `workflow_id` だけで区別し、gh との違いを SKILL.md に書く: 同じ名前のワークフロー（github/gh-aw#90988）で、必須チェックが古い実行で成功し新しい実行でスキップされていると、gh は断り REST はマージする
+- 一覧に無いワークフローの名前に実行の `name` を使う: `run-name` で変わるので、別のワークフローを同じものと数えて失敗を隠し、同じものを別に数えて古い成功を残す

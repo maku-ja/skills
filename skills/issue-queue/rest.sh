@@ -23,23 +23,23 @@ get() {
 # Check runs and commit statuses of the head, in the buckets of gh pr checks. Only the latest
 # run counts per name, workflow name and event, the worst one if several started together.
 # Runs that gh does not list do not count: those of some events, and GitHub's own Copilot,
-# Dependabot and Codespaces runs. A run's own name can come from run-name, so it stands for
-# the workflow's only where the list lacks the workflow, as it does an organization's required
-# ones. If a read fails, one pending check stands for all of them, so merge.sh waits instead
-# of seeing no checks.
+# Dependabot and Codespaces runs. The list of workflows lacks some, such as an organization's
+# required ones; their names are unknown, so of the checks that share a name with one of
+# theirs only the worst counts. If a read fails, one pending check stands for all of them, so
+# merge.sh waits instead of seeing no checks.
 pr_checks() {
   local all
   all=$(get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}' \
-    && get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, id: .workflow_id, run: .name,
+    && get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, id: .workflow_id,
       event: (if (.event | IN("workflow_dispatch", "pull_request_review_comment", "create", "release"))
         or (.path | test("^dynamic/(agents|codespaces|copilot-[^/]*|dependabot)/")) then "unlisted" else .event end)}' \
     && get "commits/$sha/check-runs?filter=latest&per_page=100" '.check_runs[] | {name, suite: .check_suite.id,
       at: .started_at, state: (if .status == "completed" then .conclusion else .status end)}' \
     && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
     || all='{"name": "checks that cannot be read", "state": "pending"}'
-  jq -s '(map(select(.run) | {key: "\(.id)", value: .run}) + map(select(.title) | {key: "\(.id)", value: .title})
-      | from_entries) as $title
-    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"], .event]})
+  jq -s 'def worst: {pass: 0, skipping: 1, pending: 2}[.bucket] // 3;
+    (map(select(.title) | {key: "\(.id)", value: .title}) | from_entries) as $title
+    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"] // .id, .event]})
       | from_entries + {status: ["status"]}) as $workflow
     | map(select(.name) | .workflow = $workflow["\(.suite)"] | select(.workflow[1] != "unlisted"))
     | map(.bucket = (.state | ascii_upcase
@@ -48,8 +48,8 @@ pr_checks() {
         elif IN("ERROR", "FAILURE", "TIMED_OUT", "ACTION_REQUIRED") then "fail"
         elif . == "CANCELLED" then "cancel"
         else "pending" end))
-    | group_by([.name, .workflow])
-    | map(max_by([.at // "9", ({pass: 0, skipping: 1, pending: 2}[.bucket] // 3)]) | {name, bucket})' <<<"$all"
+    | group_by([.name, .workflow]) | map(max_by([.at // "9", worst]))
+    | group_by(.name) | map(if any(.workflow[0] | type == "number") then max_by(worst) else .[] end | {name, bucket})' <<<"$all"
 }
 
 # reviewDecision: whether some reviewer's latest approval, change request or dismissal
@@ -72,7 +72,7 @@ pr_view() {
       | group_by(.user.login) | map(last)
       | if any(.state == "CHANGES_REQUESTED") then "CHANGES_REQUESTED" else null end),
     closingIssuesReferences: [.body_html // "" | split("<span[^>]*issue-keyword[^>]*>"; null)[1:][]
-      | select(test("^[^<]*</span>[\\s:]*<a ")) | sub("</a>(?!\\s*,?\\s*<a [^>]*issue-link)[\\s\\S]*"; "") | scan("<a [^>]*>")
+      | select(test("^[^<]*</span>[\\s:]*<a ")) | sub("</a>(?!\\s*,?\\s*<a [^>]*class=\"[^\"]*issue-link)[\\s\\S]*"; "") | scan("<a [^>]*>")
       | select(contains("data-hovercard-type=\"issue\""))
       | scan(" href=\"https://github\\.com/([^/\"]+/[^/\"]+)/issues/([0-9]+)")
       | select((.[0] | ascii_downcase) == ($name | ascii_downcase)) | {number: (.[1] | tonumber)}]

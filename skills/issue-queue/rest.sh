@@ -21,9 +21,10 @@ get() {
 }
 
 # Check runs and commit statuses of the head, in the buckets of gh pr checks. Only the latest
-# run counts per name, workflow name and event. Runs that gh does not list do not count: those of
-# some events, and GitHub's own Copilot, Dependabot and Codespaces runs. If a read fails, one pending check
-# stands for all of them, so merge.sh waits instead of seeing no checks.
+# run counts per name, workflow name and event. Runs that gh does not list do not count:
+# those of some events, and GitHub's own Copilot, Dependabot and Codespaces runs. If a read
+# fails, one pending check stands for all of them, so merge.sh waits instead of seeing no
+# checks.
 pr_checks() {
   local all
   all=$(get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}' \

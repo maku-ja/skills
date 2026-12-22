@@ -13,7 +13,7 @@
 | AC5 | `pr_view` の `reviewDecision` | `changes-requested-by-one`, `approved-then-changes`, `changes-withdrawn`, `changes-on-second-page`, `merges`（`--paginate` を渡した呼び出しの記録）, `reviews-unreadable` |
 | AC6 | `unresolved_threads` | `threads-resolved`, `thread-unresolved`, `thread-resolution-unknown`, `threads-not-a-list`, `threads-unreadable` |
 | AC7 | `pr_view` の `closingIssuesReferences`、`issue_labels` | `closes-no-issue`（キーワードの無い参照、別リポジトリ、PR）, `needs-human`, `needs-human-markdown-link`, `needs-human-in-a-list-,`, `needs-human-in-a-list-`, `mention-after-a-closed-issue`, `markdown-link-after-a-closed-issue`, `mention-after-a-reference-without-link`, `reference-without-link`, `issue-unreadable`, `merges`（`Accept` を渡した呼び出しの記録） |
-| AC8 | `merge_pr`, `pr_state`, `merge_commit`, `push_runs` | `merge-fails-but-merged`, `merge-fails`, `merge-result-unknown`, `post-merge-run-fails`, `merges`（`event=push` を渡した呼び出しの記録） |
+| AC8 | `merge_pr`, `pr_state`, `merge_commit`, `push_runs` | `merge-fails-but-merged`, `merge-fails`, `merge-result-unknown`, `post-merge-run-fails`, `post-merge-run-of-an-unlisted-workflow`, `post-merge-unreadable-runs`, `post-merge-unreadable-workflows`, `merges`（`event=push` を渡した呼び出しの記録） |
 | AC9, AC10 | merge.sh の関数は変更前と同じ gh の呼び出し | 下の「通常の環境」。REST の `--dry-run` は `dry-run` |
 | AC11 | `skills/issue-queue/SKILL.md` の「マージ」の最後の項目 | 文書を読んで照合 |
 | AC12 | `.github/workflows/check.yml` | PR #7 の `sync` ジョブ（`gh pr checks 7`） |
@@ -28,7 +28,7 @@
 
 ## 実行した結果
 
-- `tests/issue-queue/merge.test.sh`: 78 passed, 0 failed（macOS）。Linux は PR の CI
+- `tests/issue-queue/merge.test.sh`: 81 passed, 0 failed（macOS）。Linux は PR の CI
 - `scripts/sync.sh --check`、`bash -n`: 通過
 - shellcheck はこの環境に無く、実行していない
 
@@ -59,6 +59,8 @@
 - base がデフォルトブランチでない PR（ADR-004）
 - epics-rs/epics-rs#115: 2026 年 9 月に作られ、カンマで続く参照を gh が数えない（ADR-004）
 
+`push_runs` の結果は、`run-name` を使う instantOS/instantMENU の 14d999db で `gh run list` と一致した。
+
 `create`・`release`・Dependabot・Codespaces の実行は、それらが走ったコミットの `statusCheckRollup`（`gh pr checks` が読む GraphQL のフィールド）に無いことを確かめた。
 
 ### クラウドセッション
@@ -78,7 +80,7 @@ rest.sh の写しに変異を 1 つずつ入れてテストを実行し、すべ
 - レビュー: レビュアーごとの最新ではなく最初を使う
 - スレッド: 解決状態が分からないスレッドを通す
 - Issue: `Accept` を外す、別リポジトリの参照を数える、リポジトリ名の大文字と小文字を区別する、PR への参照を数える、カンマや空白で続く参照を数えない（2 件）、段落のすべての参照を数える、続く Markdown のリンクを数える、クラスでなくタグのどこかで `issue-link` を探す、印の直後でないリンクを数える、コロンの後のリンクを数えない
-- マージ後: `event=push` を外す
+- マージ後: `event=push` を外す、ワークフローの名前に実行の `name` を使う、一覧に無いワークフローの名前を空にする、一覧を読めなくても続ける
 
 ## 観測していないもの
 

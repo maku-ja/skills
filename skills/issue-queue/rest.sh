@@ -20,6 +20,9 @@ get() {
   out=$(gh api --paginate "repos/$name/$1") && jq -r "$2" <<<"$out"
 }
 
+# A run's own name can come from run-name; the workflow's name is in this list.
+workflows() { get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}'; }
+
 # Check runs and commit statuses of the head, in the buckets of gh pr checks. Only the latest
 # run counts per name, workflow name and event, the worst one if several started together.
 # Runs that gh does not list do not count: those of some events, and GitHub's own Copilot,
@@ -29,7 +32,7 @@ get() {
 # them, so merge.sh waits instead of seeing no checks.
 pr_checks() {
   local all
-  all=$(get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}' \
+  all=$(workflows \
     && get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, id: .workflow_id,
       event: (if (.event | IN("workflow_dispatch", "pull_request_review_comment", "create", "release"))
         or (.path | test("^dynamic/(agents|codespaces|copilot-[^/]*|dependabot)/")) then "unlisted" else .event end)}' \
@@ -98,6 +101,9 @@ pr_state() { get "pulls/$pr" 'if .merged then "MERGED" else .state | ascii_upcas
 merge_commit() { get "pulls/$pr" 'if .merged then .merge_commit_sha // empty else empty end'; }
 
 push_runs() {
-  get "actions/runs?head_sha=$1&event=push&per_page=100" \
-    '[.workflow_runs[] | {status, conclusion, workflowName: .name}]'
+  local all
+  all=$(workflows && get "actions/runs?head_sha=$1&event=push&per_page=100" \
+    '.workflow_runs[] | {status, conclusion, id: .workflow_id, name}') || return
+  jq -s '(map(select(.title) | {key: "\(.id)", value: .title}) | from_entries) as $title
+    | map(select(.status) | {status, conclusion, workflowName: ($title["\(.id)"] // .name)})' <<<"$all"
 }

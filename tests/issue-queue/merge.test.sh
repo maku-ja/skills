@@ -58,7 +58,8 @@ fixtures() {
   put issues_5 '{"labels":[{"name":"bug"}]}'
   put pulls_7_merge '{"merged":true}'
   put after/pulls_7 '{"state":"closed","merged":true,"merge_commit_sha":"'"$msha"'"}'
-  put after/actions_runs '{"workflow_runs":[{"name":"ci","status":"completed","conclusion":"success"}]}'
+  put after/actions_workflows '{"workflows":[{"id":1,"name":"ci"}]}'
+  put after/actions_runs '{"workflow_runs":[{"workflow_id":1,"name":"run of ci","status":"completed","conclusion":"success"}]}'
 }
 
 # t <name> <exit> <stdout-regex> [<merge.sh option>]: run merge.sh on the answers, then
@@ -211,6 +212,9 @@ put pulls_7_merge; t merge-fails-but-merged 0 "$merged"
 put pulls_7_merge; cp "$GH_DIR/pulls_7" "$GH_DIR/after/pulls_7"; t merge-fails 1 'gh pr merge failed$'
 put pulls_7_merge; put after/pulls_7; t merge-result-unknown 2 'merge result unknown$'
 edit after/actions_runs '.workflow_runs[0].conclusion = "failure"'; t post-merge-run-fails 2 "$msha: ci=failure$"
+edit after/actions_runs '.workflow_runs[0].conclusion = "failure"'; edit after/actions_workflows '.workflows = []'
+t post-merge-run-of-an-unlisted-workflow 2 "$msha: run of ci=failure$"
+for f in actions_runs actions_workflows; do put "after/$f"; t "post-merge-unreadable-${f#*_}" 2 'cannot list runs$'; done
 
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]

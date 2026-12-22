@@ -31,14 +31,24 @@ put() { rm -f "$GH_DIR/$1" && { [ $# -lt 2 ] || echo "$2" >"$GH_DIR/$1"; }; }
 # edit <file> <jq-filter>: change an answer.
 edit() { put "$1" "$(jq -c "$2" "$GH_DIR/$1")"; }
 
+# body <html>: the body of the PR. closes <owner/repo/issues/n> [<type>]: how GitHub renders
+# a closing keyword it honours and the reference after it.
+body() { put pulls_7 "$(jq -c --arg html "$1" '.body_html = $html' "$GH_DIR/pulls_7")"; }
+closes() {
+  echo "<p><span class=\"issue-keyword tooltipped\" aria-label=\"This pull request closes it.\">Closes</span>" \
+    "<a class=\"issue-link\" data-id=\"1\" data-hovercard-type=\"${2:-issue}\" href=\"https://github.com/$1\">ref</a></p>"
+}
+
 # The answers for a PR that merges.
 fixtures() {
   rm -rf "$GH_DIR" && mkdir -p "$GH_DIR/after"
   put repo '{"full_name":"o/r","default_branch":"main","allow_merge_commit":false,"allow_squash_merge":true,"allow_rebase_merge":false}'
-  put "commits_${head}_check-runs" '{"check_runs":[{"name":"test","status":"completed","conclusion":"success"}]}'
+  put actions_runs '{"workflow_runs":[{"check_suite_id":1,"name":"ci","event":"pull_request"},{"check_suite_id":2,"name":"ci","event":"pull_request"}]}'
+  put "commits_${head}_check-runs" '{"check_runs":[{"name":"test","status":"completed","conclusion":"success","check_suite":{"id":1},"started_at":"2026-01-02T00:00:00Z"}]}'
   put "commits_${head}_status" '{"statuses":[]}'
-  put pulls_7 '{"state":"open","merged":false,"draft":false,"mergeable":true,"body":"Closes #5",
+  put pulls_7 '{"state":"open","merged":false,"draft":false,"mergeable":true,
     "base":{"ref":"main","repo":{"full_name":"o/r"}},"head":{"sha":"'"$head"'","repo":{"full_name":"o/r"}}}'
+  body "$(closes o/r/issues/5)"
   put pulls_7_reviews '[]'
   put pulls_7_ccr_review_threads '[]'
   put issues_5 '{"labels":[{"name":"bug"}]}'
@@ -64,7 +74,10 @@ t() {
   fi
   fixtures
 }
-check_run() { edit "commits_${head}_check-runs" ".check_runs += [{name: \"other\", status: \"$1\", conclusion: $2}]"; }
+check_run() {
+  edit "commits_${head}_check-runs" ".check_runs += [{name: \"${3:-other}\", status: \"$1\", conclusion: $2,
+    check_suite: {id: ${4:-1}}, started_at: \"${5:-2026-01-01T00:00:00Z}\"}]"
+}
 status() { edit "commits_${head}_status" ".statuses += [{context: \"other\", state: \"$1\"}]"; }
 reviews() { put pulls_7_reviews "$(jq -c 'map({user: {login: .[0]}, state: .[1]})' <<<"$1")"; }
 merged="MERGED: $msha \(1 runs passed\)"
@@ -75,6 +88,8 @@ fixtures
 t merges 0 "^$merged$"
 [[ "$calls" == *"-X PUT repos/o/r/pulls/7/merge -f merge_method=squash -f sha=$head"* ]] \
   && [ "$(grep -cv '^api .*repos/o/r' <<<"$calls")" = 2 ] || fail "merges: gh calls"$'\n'"$calls"
+[ "$(grep -cE -- '--paginate .*/(check-runs|status|reviews|review_threads)' <<<"$calls")" = 4 ] \
+  && [[ "$calls" == *"actions/runs?head_sha=$msha&event=push"* ]] || fail "merges: pages or push runs"$'\n'"$calls"
 t dry-run 0 '^OK \(dry-run\): would merge #7 with --squash$' --dry-run
 [[ "$calls" != *PUT* ]] || fail "dry-run: merged"
 edit repo '.allow_merge_commit = true'; t two-merge-methods 1 'exactly one merge method'
@@ -82,6 +97,10 @@ edit repo '.allow_merge_commit = true'; t two-merge-methods 1 'exactly one merge
 # Check runs and commit statuses
 check_run completed '"failure"'; t check-failed 1 'failed checks: other$'
 check_run completed '"cancelled"'; t check-cancelled 1 'failed checks: other$'
+for c in timed_out action_required; do check_run completed "\"$c\""; t "check-$c" 1 'failed checks: other$'; done
+check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
+check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
+check_run completed '"failure"' test 3; t check-of-another-workflow 1 'failed checks: test$'
 check_run in_progress null; t check-running 1 'not passed in time: other$'
 check_run completed '"skipped"'; t other-check-skipped 0 "$merged"
 status error; t status-error 1 'failed checks: other$'
@@ -89,11 +108,16 @@ status pending; t status-pending 1 'not passed in time: other$'
 edit "commits_${head}_check-runs" '.check_runs[0].conclusion = "neutral"'; t required-check-neutral 1 'not passed in time: test$'
 edit "commits_${head}_check-runs" '.check_runs = []'; edit "commits_${head}_status" '.statuses = [{context: "test", state: "success"}]'
 t required-check-is-a-status 0 "$merged"
-put "commits_${head}_status"; t statuses-unreadable 1 'not passed in time: test$'
+for f in "commits_${head}_status" "commits_${head}_check-runs" actions_runs; do
+  put "$f"; t "unreadable-${f##*_}" 1 'not passed in time: checks that cannot be read, test$'
+done
 
 # The PR
 edit pulls_7 '.state = "closed" | .merged = true'; t already-merged 1 'PR is not open$'
 edit pulls_7 '.head.repo.full_name = "fork/r"'; t fork 1 'PR comes from a fork$'
+edit pulls_7 '.draft = true'; t draft 1 'PR is a draft$'
+edit pulls_7 '.base.ref = "dev"'; t other-base 1 'base is not main$'
+edit pulls_7 '.head.sha = "2"'; t head-moved 1 'head is no longer'
 edit pulls_7 '.mergeable = null'; t mergeable-unknown 1 'not mergeable: UNKNOWN$'
 edit pulls_7 '.mergeable = false'; t conflicting 1 'not mergeable: CONFLICTING$'
 
@@ -114,12 +138,10 @@ put pulls_7_ccr_review_threads '{}'; t threads-not-a-list 1 'cannot read review 
 put pulls_7_ccr_review_threads; t threads-unreadable 1 'cannot read review threads$'
 
 # Issues the body closes
-edit pulls_7 '.body = "Refs #5, fixes o/x#5, prefix #5, closes https://github.com/o/x/issues/5"'; t closes-no-issue 1 'PR closes no issue$'
-for body in 'fixes #5\nResolved: #6' 'Closes #5, fixed O/R#6' 'close https://github.com/o/r/issues/6'; do
-  edit pulls_7 ".body = \"$body\""; put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'
-  t "needs-human ($body)" 1 'issue #6 has ship:needs-human$'
-done
-edit issues_5 '.pull_request = {}'; t closes-a-pull-request 1 'cannot read issue #5$'
+body "Refs <a data-hovercard-type=\"issue\" href=\"https://github.com/o/r/issues/5\">#5</a> $(closes o/x/issues/5) $(closes o/r/pull/5 pull_request)"
+t closes-no-issue 1 'PR closes no issue$'
+body "$(closes o/r/issues/5) $(closes O/R/issues/6)"; put issues_6 '{"labels":[{"name":"ship:needs-human"}]}'
+t needs-human 1 'issue #6 has ship:needs-human$'
 put issues_5; t issue-unreadable 1 'cannot read issue #5$'
 
 # The merge and what follows

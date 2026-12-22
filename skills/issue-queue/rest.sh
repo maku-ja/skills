@@ -20,27 +20,33 @@ get() {
   out=$(gh api --paginate "repos/$name/$1") && jq -r "$2" <<<"$out"
 }
 
-# Check runs and commit statuses of the head, in the buckets of gh pr checks.
+# Check runs and commit statuses of the head, in the buckets of gh pr checks. Like gh, only
+# the latest run counts per name, workflow and event. If a read fails, one pending check
+# stands for all of them, so merge.sh waits instead of seeing no checks.
 pr_checks() {
-  local runs statuses
-  runs=$(get "commits/$sha/check-runs?filter=latest&per_page=100" \
-    '.check_runs[] | {name, state: (if .status == "completed" then .conclusion else .status end)}') \
-    && statuses=$(get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, state}') \
-    || return
-  jq -s 'map({name, bucket: (.state | ascii_upcase
-    | if . == "SUCCESS" then "pass"
-      elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
-      elif IN("ERROR", "FAILURE", "TIMED_OUT", "ACTION_REQUIRED") then "fail"
-      elif . == "CANCELLED" then "cancel"
-      else "pending" end)})' <<<"$runs"$'\n'"$statuses"
+  local all
+  all=$(get "actions/runs?head_sha=$sha&per_page=100" '.workflow_runs[] | {suite: .check_suite_id, workflow: [.name, .event]}' \
+    && get "commits/$sha/check-runs?filter=latest&per_page=100" '.check_runs[] | {name, suite: .check_suite.id,
+      at: .started_at, state: (if .status == "completed" then .conclusion else .status end)}' \
+    && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
+    || all='{"name": "checks that cannot be read", "state": "pending"}'
+  jq -s '(map(select(.workflow) | {key: "\(.suite)", value: .workflow}) | from_entries + {status: "status"}) as $workflow
+    | map(select(.name)) | group_by([.name, $workflow["\(.suite)"]]) | map(max_by(.at // "9"))
+    | map({name, bucket: (.state | ascii_upcase
+      | if . == "SUCCESS" then "pass"
+        elif . == "SKIPPED" or . == "NEUTRAL" then "skipping"
+        elif IN("ERROR", "FAILURE", "TIMED_OUT", "ACTION_REQUIRED") then "fail"
+        elif . == "CANCELLED" then "cancel"
+        else "pending" end)})' <<<"$all"
 }
 
 # reviewDecision: whether some reviewer's latest approval, change request or dismissal
-# is a change request. closingIssuesReferences: the numbers after a closing keyword in the
-# body (#N, owner/repo#N or an issue URL) that point at this repository.
+# is a change request. closingIssuesReferences: GitHub marks the closing keywords it honours
+# in the body's HTML; the issues of this repository they link to.
 pr_view() {
   local view reviews
-  view=$(get "pulls/$pr" .) && reviews=$(get "pulls/$pr/reviews?per_page=100" '.[]') || return
+  view=$(gh api -H "Accept: application/vnd.github.full+json" "repos/$name/pulls/$pr") \
+    && reviews=$(get "pulls/$pr/reviews?per_page=100" '.[]') || return
   jq -s --arg name "$name" '.[1:] as $reviews | .[0] | {
     state: (if .merged then "MERGED" else .state | ascii_upcase end),
     isDraft: .draft,
@@ -51,9 +57,9 @@ pr_view() {
     reviewDecision: ($reviews | map(select(.state | IN("APPROVED", "CHANGES_REQUESTED", "DISMISSED")))
       | group_by(.user.login) | map(last)
       | if any(.state == "CHANGES_REQUESTED") then "CHANGES_REQUESTED" else null end),
-    closingIssuesReferences: [.body // ""
-      | scan("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):? +(?:#|([\\w.-]+/[\\w.-]+)#|https://github\\.com/([\\w.-]+/[\\w.-]+)/issues/)([0-9]+)\\b")
-      | select((.[0] // .[1] // $name | ascii_downcase) == ($name | ascii_downcase)) | {number: (.[2] | tonumber)}]
+    closingIssuesReferences: [.body_html // ""
+      | scan("issue-keyword[^>]*>[^<]*</span>:?\\s*<a [^>]*data-hovercard-type=\"issue\"[^>]*href=\"https://github\\.com/([^/\"]+/[^/\"]+)/issues/([0-9]+)\"")
+      | select((.[0] | ascii_downcase) == ($name | ascii_downcase)) | {number: (.[1] | tonumber)}]
   }' <<<"$view"$'\n'"$reviews"
 }
 
@@ -65,10 +71,7 @@ unresolved_threads() {
     else error("not a list of threads") end'
 }
 
-# The body may name a pull request after a closing keyword: that is not an issue.
-issue_labels() {
-  get "issues/$1" 'if .pull_request then error("a pull request") else .labels[].name end'
-}
+issue_labels() { get "issues/$1" '.labels[].name'; }
 
 merge_pr() {
   gh api -X PUT "repos/$name/pulls/$pr/merge" -f merge_method="${method#--}" -f sha="$sha" >/dev/null

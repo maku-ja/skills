@@ -23,7 +23,7 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git init -q --bare -b main "$tmp/o/r.git"
 git init -q -b main "$tmp/work" && cd "$tmp/work" || exit 1
 git commit -q --allow-empty -m root && git branch no-config && mkdir .claude
-echo '{}' >.claude/auto-merge.json && git add -A && git commit -qm bad-config && git branch bad-config
+echo '{"requiredChecks":["test"]}}' >.claude/auto-merge.json && git add -A && git commit -qm bad-config && git branch bad-config
 echo '{"requiredChecks":["test"]}' >.claude/auto-merge.json
 git add -A && git commit -qm base
 git checkout -qb pr && echo change >a.txt && git add -A && git commit -qm change

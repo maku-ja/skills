@@ -14,6 +14,7 @@
 ## 変更が届く箇所
 
 - 手順 1 のループ（`pr_checks` の結果を受け取る唯一の箇所）: 上のテスト
+- 設定の検査の結果を受け取る箇所（`required`・`level`、設定が無い・正しくないときの扱い、`maxLines`・`humanPaths` を読む箇所）: `*-bad-config`（末尾が壊れた設定）と、下の「変更前との比較」
 - `NOT MERGED:` の理由を読む issue-queue の親: AC6
 - CI と README: テストのコマンドは同じ
 
@@ -38,6 +39,11 @@ gh 2.106.0 で `pr_checks` を実行した。
 - 読めないままのときの理由が `checks not passed in time: test` から `checks not passed in time: checks that cannot be read, test` になる
 - `gh pr checks` が失敗した回に `gh pr view 7 --json statusCheckRollup` を呼ぶ
 
+設定の検査は、次の設定のそれぞれを指定なし・`--approved`・`--yolo`（`--dry-run` 付き）で実行し、標準出力と終了コードを比べた。変更後は jq 1.6 でも実行した。違いは、JSON が 2 つ並んだ設定の自動マージを `invalid .claude/auto-merge.json` で断ることだけで、変更前も断っていた（終了コード 1）。
+
+- 正しくない: `{}`、`[]`、`null`、空白だけ、末尾に余分な `}`、末尾に競合の印、余分な `}` の後に `humanPaths`、知らない `level`、JSON が 2 つ
+- 正しい: `humanPaths` 付き、`level` が `strict`
+
 ## 変異
 
 merge.sh の写しに 1 つずつ入れてテストを実行し、すべてで失敗した。
@@ -45,5 +51,5 @@ merge.sh の写しに 1 つずつ入れてテストを実行し、すべてで�
 - `statusCheckRollup` を読まない
 - 空でない `statusCheckRollup` を「チェックが無い」とする、どんな結果も「チェックが無い」とする（2 件）
 - 読めないとき、空の配列に置き換える、失敗のチェックに置き換える（2 件）
-- 2 か所の `jq` の判定を、それぞれ `jq -e` の終了コードに戻す（2 件。jq 1.6 で実行）
+- 設定とチェックの検査を、それぞれ `jq -e` に戻す（2 件。jq 1.6 で実行）、設定の検査を出力だけで決める
 - `gh pr checks` のエラーを出さない、「チェックが無い」ときにも出す（2 件）

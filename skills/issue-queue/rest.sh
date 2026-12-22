@@ -28,8 +28,7 @@ workflows() { get "actions/workflows?per_page=100" '.workflows[] | {id, title: .
 # Runs that gh does not list do not count: those of some events, and GitHub's own Copilot,
 # Dependabot and Codespaces runs. The list of workflows lacks some, such as an organization's
 # required ones; their names are unknown, so of the checks that share a name and an event with
-# one of theirs only the worst counts. If a read fails, one pending check stands for all of
-# them, so merge.sh waits instead of seeing no checks.
+# one of theirs only the worst counts.
 pr_checks() {
   local all
   all=$(workflows \
@@ -38,8 +37,7 @@ pr_checks() {
         or (.path | test("^dynamic/(agents|codespaces|copilot-[^/]*|dependabot)/")) then "unlisted" else .event end)}' \
     && get "commits/$sha/check-runs?filter=latest&per_page=100" '.check_runs[] | {name, suite: .check_suite.id,
       at: .started_at, state: (if .status == "completed" then .conclusion else .status end)}' \
-    && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
-    || all='{"name": "checks that cannot be read", "state": "pending"}'
+    && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') || return
   jq -s 'def worst: {pass: 0, skipping: 1, pending: 2}[.bucket] // 3;
     (map(select(.title) | {key: "\(.id)", value: .title}) | from_entries) as $title
     | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"] // .id, .event]})

@@ -40,8 +40,12 @@ done
 [ -z "$yolo" ] || [ -z "$approved" ] || refuse "--yolo and --approved do not go together"
 
 # What the steps below read from and do on GitHub.
-# gh exits non-zero for pending or failed checks; the JSON is what counts.
-pr_checks() { gh pr checks "$pr" --json name,bucket 2>/dev/null; }
+# gh pr checks fails alike when the PR has no checks and when the read fails; only an empty
+# rollup means no checks.
+pr_checks() {
+  gh pr checks "$pr" --json name,bucket 2>/dev/null \
+    || gh pr view "$pr" --json statusCheckRollup 2>/dev/null | jq '.statusCheckRollup | select(. == [])'
+}
 pr_view() {
   gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences
 }
@@ -92,11 +96,13 @@ else
 fi
 [ -z "$yolo" ] || level=yolo
 
-# 1. Wait until every required check has appeared and nothing is pending.
+# 1. Wait until every required check has appeared and nothing is pending. Checks that cannot
+# be read count as pending, so they are read again and never pass for no checks.
 waited=0
 while :; do
   checks=$(pr_checks)
-  jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 || checks='[]'
+  jq -e 'type == "array"' <<<"$checks" >/dev/null 2>&1 \
+    || checks='[{"name": "checks that cannot be read", "bucket": "pending"}]'
   bad=$(jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' <<<"$checks")
   [ -z "$bad" ] || refuse "failed checks: $bad"
   waiting=$(jq -r --argjson r "$required" '

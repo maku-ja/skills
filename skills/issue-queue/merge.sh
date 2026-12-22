@@ -41,10 +41,12 @@ done
 
 # What the steps below read from and do on GitHub.
 # gh pr checks fails alike when the PR has no checks and when the read fails; only an empty
-# rollup means no checks.
+# rollup means no checks. Otherwise this prints no array, and the errors go to stderr.
 pr_checks() {
-  gh pr checks "$pr" --json name,bucket 2>/dev/null \
-    || gh pr view "$pr" --json statusCheckRollup 2>/dev/null | jq '.statusCheckRollup | select(. == [])'
+  local error
+  { error=$(gh pr checks "$pr" --json name,bucket 2>&1 >&3) && return; } 3>&1
+  gh pr view "$pr" --json statusCheckRollup | jq -e '.statusCheckRollup | select(. == [])' \
+    || echo "$error" >&2
 }
 pr_view() {
   gh pr view "$pr" --json state,isDraft,isCrossRepository,baseRefName,headRefOid,mergeable,reviewDecision,closingIssuesReferences

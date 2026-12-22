@@ -16,7 +16,7 @@ for arg in "$@"; do
     statusCheckRollup) path=rollup ;;
   esac
 done
-[ -s "$dir/$path" ] && cat "$dir/$path"
+if [ -s "$dir/$path" ]; then cat "$dir/$path"; else echo "gh: no $path" >&2; false; fi
 code=$?
 [ ! -e "$dir/$path.next" ] || mv "$dir/$path.next" "$dir/$path"
 exit $code

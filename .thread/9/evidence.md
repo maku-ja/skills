@@ -4,7 +4,7 @@
 
 | AC | 満たすコード | テストのケース・観測 |
 |---|---|---|
-| AC1 | merge.sh の `pr_checks` と手順 1 のループ | `unreadable-no-config`, `unreadable-bad-config`, `unreadable-with-a-check`, `pending-then-unreadable` |
+| AC1 | merge.sh の `pr_checks` と手順 1 のループ | `unreadable-no-config`, `unreadable-bad-config`, `unreadable-with-a-check`, `pending-then-unreadable`。gh のエラーは `errors` の確かめ |
 | AC2 | 同上 | `unreadable-then-pass`, `unreadable-then-fail`, `unreadable-then-pending`, `unreadable-then-no-checks` |
 | AC3 | `pr_checks` | `no-checks-no-config`, `no-checks-bad-config`、下の「実際の API」 |
 | AC4 | 手順 1 のループ | `unreadable-with-config`, `no-checks-with-config`、下の「変更前との比較」 |
@@ -28,12 +28,12 @@
 gh 2.106.0 で `pr_checks` を実行した。
 
 - チェックが無い octocat/Hello-World#12030: `[]`
-- 存在しない PR、接続できないプロキシ: 出力なし
+- 存在しない PR、接続できないプロキシ: 標準出力は空で、gh のエラーが標準エラーに出る
 - 失敗したチェックがある cli/cli#15293、成功の maku-ja/skills#10: チェックの配列
 
 ### 変更前との比較
 
-正しい設定で、`--approved`・指定なし・`--yolo` のそれぞれに `--dry-run` を付け、チェックが pass・fail・cancel・pending・skipping・0 件・読めない・読めない後に pass の 8 通りを、変更前と変更後の merge.sh で実行した。違いは次の 2 つ。
+正しい設定で、`--approved`・指定なし・`--yolo` のそれぞれに `--dry-run` を付け、チェックが pass・fail・cancel・pending・skipping・0 件・読めない・読めない後に pass の 8 通りを、変更前と変更後の merge.sh で実行し、標準出力・終了コード・gh の呼び出しを比べた。違いは次の 2 つ。
 
 - 読めないままのときの理由が `checks not passed in time: test` から `checks not passed in time: checks that cannot be read, test` になる
 - `gh pr checks` が失敗した回に `gh pr view 7 --json statusCheckRollup` を呼ぶ
@@ -45,3 +45,4 @@ merge.sh の写しに 1 つずつ入れてテストを実行し、すべてで�
 - `statusCheckRollup` を読まない
 - 空でない `statusCheckRollup` も通す、「チェックが無い」に読み替える（2 件）
 - 読めないとき、空の配列に置き換える、失敗のチェックに置き換える（2 件）
+- `gh pr checks` のエラーを出さない、「チェックが無い」ときにも出す（2 件）

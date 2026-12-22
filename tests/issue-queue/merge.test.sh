@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Tests how merge.sh reads GitHub where only REST works (skills/issue-queue/rest.sh), and
 # how it reads gh pr checks for an approved PR.
-# A stub gh (./gh) answers each REST path or gh command with a file, and a local bare repository stands
-# in for origin. Each case changes the files of a PR that would merge, then runs merge.sh.
+# A stub gh (./gh) answers each REST path or gh command with a file, and a local bare
+# repository stands in for origin. Each case changes the files of a PR that would merge, then
+# runs merge.sh.
 # Needs bash, git and jq.
 #
 # Usage: tests/issue-queue/merge.test.sh
@@ -229,12 +230,17 @@ porcelain() {
 }
 checks() { echo "[{\"name\":\"test\",\"bucket\":\"$1\"}]"; }
 approved() { t "$1" "$2" "$3" "--approved --dry-run"; }
+# errors <text>: what the last run left on stderr.
+errors() { [ "$(cat "$tmp/stderr")" = "$1" ] || fail "stderr is not '$1'"$'\n'"$(cat "$tmp/stderr")"; }
 ok='^OK \(dry-run, approved\)' unread='checks that cannot be read'
 for base in no-config bad-config; do
   porcelain $base; approved "unreadable-$base" 1 "not passed in time: $unread\$"
+  errors $'gh: no rollup\ngh: no pr_checks'
   porcelain $base; put rollup '{"statusCheckRollup":[]}'; approved "no-checks-$base" 0 "$ok"
+  errors ''
 done
 porcelain no-config; put rollup '{"statusCheckRollup":[{"name":"test"}]}'; approved unreadable-with-a-check 1 "not passed in time: $unread\$"
+errors 'gh: no pr_checks'
 porcelain main; approved unreadable-with-config 1 "not passed in time: $unread, test\$"
 porcelain main; put rollup '{"statusCheckRollup":[]}'; approved no-checks-with-config 1 'not passed in time: test$'
 # Two reads.

@@ -108,8 +108,8 @@ check_run completed '"cancelled"'; t check-cancelled 1 'failed checks: other$'
 for c in timed_out action_required; do check_run completed "\"$c\""; t "check-$c" 1 'failed checks: other$'; done
 check_run completed '"cancelled"' test 2; t check-superseded 0 "$merged"
 check_run completed '"failure"' test 2 2026-01-03T00:00:00Z; t check-rerun-fails 1 'failed checks: test$'
-for c in failure cancelled skipped; do
-  check_run completed "\"$c\"" test 2 2026-01-02T00:00:00Z; edit "commits_${head}_check-runs" '.check_runs |= reverse'
+for c in completed-failure completed-cancelled completed-skipped in_progress-; do
+  check_run "${c%-*}" "\"${c#*-}\"" test 2 2026-01-02T00:00:00Z; edit "commits_${head}_check-runs" '.check_runs |= reverse'
   t "check-started-together-$c" 1 ': test$'
 done
 check_run completed '"failure"' test 4; t check-of-another-event 1 'failed checks: test$'
@@ -122,6 +122,7 @@ t check-of-a-workflow-of-the-same-name 1 'not passed in time: test$'
 edit actions_workflows 'del(.workflows[1])'
 run_of .github/workflows/b.yml pull_request; edit actions_runs '.workflow_runs[3].name = "ci"'
 check_run completed '"skipped"' test 5 2026-01-03T00:00:00Z; t check-of-an-unlisted-workflow 1 'not passed in time: test$'
+edit actions_workflows '.workflows = []'; check_run completed '"failure"' test 2; t check-superseded-in-an-unlisted-workflow 0 "$merged"
 for path in agents/a codespaces/a copilot-swe-agent/copilot dependabot/update-graph; do
   run_of "dynamic/$path" dynamic; check_run completed '"failure"' other 5; t "check-of-${path%/*}" 0 "$merged"
 done

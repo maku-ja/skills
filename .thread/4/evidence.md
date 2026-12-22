@@ -8,7 +8,7 @@
 |---|---|---|
 | AC1 | merge.sh の切り替え、rest.sh の各関数、`merge_pr` | `merges`（PUT の引数と、REST 以外の呼び出しが最初の 2 回だけであること）、`dry-run` |
 | AC2 | rest.sh の `viewerDefaultMergeMethod` の組み立て | `method-merge_commit`, `method-rebase_merge`, `merges`（squash）, `two-merge-methods` |
-| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-started-together-failure`, `check-started-together-cancelled`, `check-started-together-skipped`, `check-of-another-workflow`, `check-of-a-workflow-of-the-same-name`, `check-of-an-unlisted-workflow`, `check-of-another-event`, `check-and-status-of-one-name`, `check-of-agents`, `check-of-codespaces`, `check-of-copilot-swe-agent`, `check-of-dependabot`, `check-of-codeql`, `check-of-workflow_dispatch`, `check-of-pull_request_review_comment`, `check-of-create`, `check-of-release`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs`, `unreadable-workflows` |
+| AC3 | `pr_checks` | `check-failed`, `check-cancelled`, `check-timed_out`, `check-action_required`, `check-superseded`, `check-rerun-fails`, `check-started-together-*`（失敗・取り消し・スキップ・実行中）, `check-of-another-workflow`, `check-of-a-workflow-of-the-same-name`, `check-of-an-unlisted-workflow`, `check-superseded-in-an-unlisted-workflow`, `check-of-another-event`, `check-and-status-of-one-name`, `check-of-agents`, `check-of-codespaces`, `check-of-copilot-swe-agent`, `check-of-dependabot`, `check-of-codeql`, `check-of-workflow_dispatch`, `check-of-pull_request_review_comment`, `check-of-create`, `check-of-release`, `check-running`, `other-check-skipped`, `status-error`, `status-pending`, `required-check-neutral`, `required-check-is-a-status`, `unreadable-status`, `unreadable-check-runs`, `unreadable-runs`, `unreadable-workflows` |
 | AC4 | `pr_view` | `already-merged`, `fork`, `draft`, `other-base`, `head-moved`, `mergeable-unknown`, `conflicting` |
 | AC5 | `pr_view` の `reviewDecision` | `changes-requested-by-one`, `approved-then-changes`, `changes-withdrawn`, `changes-on-second-page`, `merges`（`--paginate` を渡した呼び出しの記録）, `reviews-unreadable` |
 | AC6 | `unresolved_threads` | `threads-resolved`, `thread-unresolved`, `thread-resolution-unknown`, `threads-not-a-list`, `threads-unreadable` |
@@ -28,7 +28,7 @@
 
 ## 実行した結果
 
-- `tests/issue-queue/merge.test.sh`: 69 passed, 0 failed（macOS）。Linux は PR の CI
+- `tests/issue-queue/merge.test.sh`: 71 passed, 0 failed（macOS）。Linux は PR の CI
 - `scripts/sync.sh --check`、`bash -n`: 通過
 - shellcheck はこの環境に無く、実行していない
 
@@ -73,7 +73,7 @@ maku-ja/skills のクラウドセッションで 0695b97 を実行した。
 rest.sh の写しに変異を 1 つずつ入れてテストを実行し、すべてで失敗した。
 
 - マージ方式: merge と rebase の対応を入れ替える（2 件）
-- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、同時に始まった実行で応答の順の最後を使う、ワークフロー・イベント・commit status を区別しない（3 件）、ワークフローを名前でなく id や実行の名前で区別する（2 件）、一覧に無いワークフローを id で区別する、`gh pr checks` に出ない実行を数える（Copilot のレビュー・Copilot のコーディングエージェント・Dependabot・Codespaces とイベント 4 つの 8 件）、CodeQL の実行を数えない
+- チェック: timed_out・action_required を fail から外す（2 件）、読めないときに空を返す、同じチェックの古い実行も数える、古い方の実行を使う、同時に始まった実行で応答の順の最後を使う、同時に始まった実行中・スキップを成功と同じに扱う（2 件）、ワークフロー・イベント・commit status を区別しない（3 件）、ワークフローを名前でなく id や実行の名前で区別する（2 件）、一覧に無いワークフローを id や実行ごとの名前で区別する（2 件）、`gh pr checks` に出ない実行を数える（Copilot のレビュー・Copilot のコーディングエージェント・Dependabot・Codespaces とイベント 4 つの 8 件）、CodeQL の実行を数えない
 - PR: Draft・head・base を読まない（3 件）、`--paginate` を外す
 - レビュー: レビュアーごとの最新ではなく最初を使う
 - スレッド: 解決状態が分からないスレッドを通す

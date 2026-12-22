@@ -37,8 +37,9 @@ pr_checks() {
       at: .started_at, state: (if .status == "completed" then .conclusion else .status end)}' \
     && get "commits/$sha/status?per_page=100" '.statuses[] | {name: .context, suite: "status", state}') \
     || all='{"name": "checks that cannot be read", "state": "pending"}'
-  jq -s '(map(select(.title) | {key: "\(.id)", value: .title}) | from_entries) as $title
-    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"] // .run, .event]})
+  jq -s '(map(select(.run) | {key: "\(.id)", value: .run}) + map(select(.title) | {key: "\(.id)", value: .title})
+      | from_entries) as $title
+    | (map(select(.event) | {key: "\(.suite)", value: [$title["\(.id)"], .event]})
       | from_entries + {status: ["status"]}) as $workflow
     | map(select(.name) | .workflow = $workflow["\(.suite)"] | select(.workflow[1] != "unlisted"))
     | map(.bucket = (.state | ascii_upcase

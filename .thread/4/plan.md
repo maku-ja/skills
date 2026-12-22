@@ -32,7 +32,7 @@ merge.sh は GitHub の読み書きを関数（`pr_checks`・`pr_view`・`unreso
 |---|---|---|
 | AC1 | REST だけが通る環境で、条件がそろった PR を `PUT pulls/{n}/merge`（`merge_method` と渡された `sha`）でマージし、終了コード 0。`gh repo view` と GraphQL の問い合わせの後は REST だけを呼ぶ。`--dry-run` はマージを呼ばない | テスト |
 | AC2 | マージ方式は、リポジトリが許可する方式が 1 つのときだけそれを使い、それ以外は断る | テスト |
-| AC3 | チェックは、渡された SHA の check run と commit status を `gh pr checks` と同じバケットに分ける（success→pass、skipped・neutral→skipping、failure・error・timed_out・action_required→fail、cancelled→cancel、ほかは pending）。名前・ワークフローの名前・イベントが同じ実行は、最新のものだけを数え、同時に始まったものは悪い方を採る。ワークフローの名前が分からないチェックと同じ名前のチェックは、いちばん悪い結果だけを数える。`gh pr checks` に出ない実行（`workflow_dispatch`・`pull_request_review_comment`・`create`・`release` のイベントと、GitHub が動かす Copilot・Dependabot・Codespaces）は数えない。読みのどれかが失敗したら pending のチェックが 1 つあるとみなして待つ | テスト |
+| AC3 | チェックは、渡された SHA の check run と commit status を `gh pr checks` と同じバケットに分ける（success→pass、skipped・neutral→skipping、failure・error・timed_out・action_required→fail、cancelled→cancel、ほかは pending）。名前・ワークフローの名前・イベントが同じ実行は、最新のものだけを数え、同時に始まったものは悪い方を採る。その後、名前の分からないワークフローのチェックと、それと名前・イベントが同じほかのワークフローのチェックは、いちばん悪い結果だけを数える。`gh pr checks` に出ない実行（`workflow_dispatch`・`pull_request_review_comment`・`create`・`release` のイベントと、GitHub が動かす Copilot・Dependabot・Codespaces）は数えない。読みのどれかが失敗したら pending のチェックが 1 つあるとみなして待つ | テスト |
 | AC4 | PR の状態（open・Draft・fork・base・head・mergeable）を `gh pr view` と同じ値で返す。`mergeable` の `null` は UNKNOWN | テスト |
 | AC5 | 変更要求は、レビュアーごとの最新の APPROVED / CHANGES_REQUESTED / DISMISSED に CHANGES_REQUESTED があるかで決める。ページ送りの全件を読み、読めなければ断る | テスト |
 | AC6 | レビューのスレッドは `pulls/{n}/ccr/review_threads` で読む。全スレッドが解決済みと読めたときだけ進み、読めない・配列でないときは断る | テスト |

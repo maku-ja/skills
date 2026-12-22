@@ -24,9 +24,9 @@ get() {
 # run counts per name, workflow name and event, the worst one if several started together.
 # Runs that gh does not list do not count: those of some events, and GitHub's own Copilot,
 # Dependabot and Codespaces runs. The list of workflows lacks some, such as an organization's
-# required ones; their names are unknown, so of the checks that share a name with one of
-# theirs only the worst counts. If a read fails, one pending check stands for all of them, so
-# merge.sh waits instead of seeing no checks.
+# required ones; their names are unknown, so of the checks that share a name and an event with
+# one of theirs only the worst counts. If a read fails, one pending check stands for all of
+# them, so merge.sh waits instead of seeing no checks.
 pr_checks() {
   local all
   all=$(get "actions/workflows?per_page=100" '.workflows[] | {id, title: .name}' \
@@ -49,7 +49,7 @@ pr_checks() {
         elif . == "CANCELLED" then "cancel"
         else "pending" end))
     | group_by([.name, .workflow]) | map(max_by([.at // "9", worst]))
-    | group_by(.name) | map(if any(.workflow[0] | type == "number") then max_by(worst) else .[] end | {name, bucket})' <<<"$all"
+    | group_by([.name, .workflow[1]]) | map(if any(.workflow[0] | type == "number") then max_by(worst) else .[] end | {name, bucket})' <<<"$all"
 }
 
 # reviewDecision: whether some reviewer's latest approval, change request or dismissal

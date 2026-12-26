@@ -180,9 +180,14 @@ Issue 単位の作業ログ。記録に書くのは、契約・根拠・判断�
 
 ### ブラウザ観測
 
-`agent-browser` で行う。テキストのスナップショットには見切れ・重なり・余白が出ない。
+実ブラウザを操作でき、対象の画面幅でスクリーンショットを撮れる手段を、環境にあるもの（プロジェクトの E2E ツール、Playwright など）から選ぶ。保存済みの認証情報でログインする観測には `agent-browser` を使う。
 
-コマンドは `shared/agent-browser.md` に従う。
+- テキストのスナップショットには見切れ・重なり・余白が出ない
+- Claude Code のクラウドセッションには Chrome for Testing があり、環境変数 `CHROME_PATH` がそのパスを指す
+- 観測用のスクリプトと依存パッケージはリポジトリに加えない
+- サブエージェントには、選んだ手段と使うセッションを渡す
+
+`agent-browser` を使うときは、コマンドを `shared/agent-browser.md` に従って実行する。
 
 - namespace は着手時に `agent-browser session id --scope worktree --prefix issue-ship` で 1 回だけ決め、自分とサブエージェントの全コマンドに付ける
 - `agent-browser --namespace {ns} close --all` を、最初の観測の前と、完了報告の前（Draft で止めるときも）に実行する

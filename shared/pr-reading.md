@@ -61,7 +61,7 @@ cut -f2 .thread/{PR番号}/review/{N}-files.txt | cut -d/ -f1-2 | sort | uniq -c
 - `diff-reading.md`・`production-ready.md`・`design-principles.md` のパスと、その読み手の目的
 - `contract.md`・`{N}-files.txt`・差分ファイルのパス
 - 書き込み先のパスと、結果の形
-- UI がある変更では、ブラウザの namespace とセッション名、証跡の置き場所（`{scratchpad}/evidence/`）
+- UI がある変更では、ブラウザ観測の手段と使うセッション（`agent-browser` なら namespace とセッション名）、証跡の置き場所（`{scratchpad}/evidence/`）
 
 メインの自己評価と完了報告は渡さない。どこを疑ってほしいか（不安な箇所・見てほしい点・例・観点の言い換え）も渡さない。先に渡すと、読み手はそこを中心に読み、自分の盲点を読まなくなる。疑ってほしい箇所は、結果が返った後で同じ読み手に追加で聞く。
 
@@ -119,7 +119,7 @@ cut -f2 .thread/{PR番号}/review/{N}-files.txt | cut -d/ -f1-2 | sort | uniq -c
 読み手は反例を探すことを目的にしているので、指摘の事実と提案の両方が過大になりやすい。読み手が全員返したら、反例と 7 条件の外の指摘を、読み手とは別の委譲先 1 体（`refute`）に反証させる。指摘を確かめるのは反証だけで、1 体がすべての指摘を見ることで、判定がそろい、提案どうしの矛盾にも気づける。
 
 - 指摘が 1 体で注意深く確かめられる量を超えたら、指摘を分けて体を増やす。名前は `refute-2` のように連番を付ける
-- 渡すもの: 反例か 7 条件の外の指摘がある読み手の結果ファイルすべて、`contract.md`、`diff-reading.md`・`production-ready.md`・`design-principles.md` のパス、差分ファイルのパス。UI がある変更では、ブラウザの namespace とセッション名
+- 渡すもの: 反例か 7 条件の外の指摘がある読み手の結果ファイルすべて、`contract.md`、`diff-reading.md`・`production-ready.md`・`design-principles.md` のパス、差分ファイルのパス。UI がある変更では、ブラウザ観測の手段と使うセッション（`agent-browser` なら namespace とセッション名）
 - メインの評価や、どこを疑ってほしいかは渡さない
 
 反証する委譲先は、指摘ごとに次の 2 つを確かめる。

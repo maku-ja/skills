@@ -101,7 +101,12 @@ PR を読み、Production Ready との差と対応方針を Pending コメント
 
 ### ブラウザ観測
 
-UI がある変更では、読み手と反証が `agent-browser` で観測する。コマンドは `shared/agent-browser.md` に従う。
+UI がある変更では、読み手と反証が実ブラウザで観測する。手段は、対象のビューポートでスクリーンショットを撮れるものを環境（プロジェクトの E2E ツール、Playwright など）から着手時に選び、読み手と反証に渡す。保存済みの認証情報でログインする観測には `agent-browser` を使う。
+
+- Claude Code のクラウドセッションには Chrome for Testing があり、環境変数 `CHROME_PATH` がそのパスを指す
+- 観測用のスクリプトと依存パッケージは `{scratchpad}` に置く
+
+`agent-browser` を使うときは、コマンドを `shared/agent-browser.md` に従って実行する。
 
 - namespace は着手時に `agent-browser session id --scope worktree --prefix pr-comment` で 1 回だけ決め、読み手と反証に渡す
 - `agent-browser --namespace {ns} close --all` を、最初の読みの前と、完了報告の前に実行する

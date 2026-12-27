@@ -36,7 +36,8 @@ disable-model-invocation: true
 open な Issue から、タイトルが `Review Dashboard` のものを探す。
 
 ```bash
-gh issue list --state open --search "Review Dashboard in:title" --json number,title,body
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select((.pull_request | not) and .title == "Review Dashboard") | {number, title, body}'
 ```
 
 本文の先頭に `<!-- review-dashboard -->` マーカーがあるかで最終確認する（同名タイトルの誤検出を避けるため）。見つかればその Issue 番号と現在の本文を控えて Step 3 へ。見つからなければ初期化（Step 2）へ。
@@ -54,7 +55,7 @@ gh issue list --state open --search "Review Dashboard in:title" --json number,ti
 設計した区分を下記フォーマットでダッシュボード Issue として新規作成する。本文は `{scratchpad}/dashboard-body.md`（`{scratchpad}` の定義は `shared/scratchpad.md`）に書き出してから反映する。
 
 ```bash
-gh issue create --title "Review Dashboard" --body-file {scratchpad}/dashboard-body.md
+gh api repos/{owner}/{repo}/issues -f title="Review Dashboard" -F body=@{scratchpad}/dashboard-body.md --jq '.number, .html_url'
 ```
 
 **初期化した実行ではレビューまで進まない。** 区分の切り方はローテーション全体の質を決めるので、まずユーザーに区分を確認してもらう。作成したダッシュボードの URL と区分一覧を報告して終了する。ユーザーが「初期化してそのまま1区分レビューして」と明示した場合のみ Step 3 に続く。
@@ -177,7 +178,8 @@ git branch -D "review-dashboard/$(date +%Y%m%d)"
 まず既存のオープン Issue を取得し、起票候補と突き合わせる。
 
 ```bash
-gh issue list --state open --limit 200 --json number,title,body,labels
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select(.pull_request | not) | {number, title, body, labels: [.labels[].name]}'
 ```
 
 **同じ問題（同じ場所・同じ原因）を指す Issue が既にあれば起票しない。** タイトルの一致ではなく内容で判断する。ダッシュボード各区分の「起票:」行も手がかりにする。重複でスキップしたものは完了報告に「既存 #N がカバー」と記録する。
@@ -185,9 +187,9 @@ gh issue list --state open --limit 200 --json number,title,body,labels
 裏取り済みの Critical / Warning を起票する。Info は起票しない（ノイズを避ける。ユーザーが「全部 Issue にして」と指定した場合はそれに従う）。独立して対応できる単位で 1 Issue とし、同じ原因から生じた複数箇所の問題は 1 つにまとめる。
 
 ```bash
-gh issue create \
-  --title "[review] {区分名}: {問題の概要}" \
-  --body "$(cat <<'EOF'
+gh api repos/{owner}/{repo}/issues \
+  -f title="[review] {区分名}: {問題の概要}" \
+  -f body="$(cat <<'EOF'
 ## 概要
 review-dashboard の定期レビュー（区分: {区分名} / 観点: {観点}）で検出された問題。
 
@@ -207,13 +209,14 @@ review-dashboard の定期レビュー（区分: {区分名} / 観点: {観点}�
 - 規約・設計: {プロジェクトの指示 / spec の該当箇所（あれば）}
 EOF
 )" \
-  --label "review-dashboard"
+  -f 'labels[]=review-dashboard' \
+  --jq '.number, .html_url'
 ```
 
 `review-dashboard` ラベルが存在しない場合は事前に作成する:
 
 ```bash
-gh label create review-dashboard --description "review-dashboard の定期レビューで検出された問題" --color "1d76db"
+gh api repos/{owner}/{repo}/labels -f name=review-dashboard -f description="review-dashboard の定期レビューで検出された問題" -f color=1d76db
 ```
 
 ## Step 6: ダッシュボードの更新
@@ -227,7 +230,7 @@ gh label create review-dashboard --description "review-dashboard の定期レビ
 5. それ以外の区分の定義・並び順には触れない。
 
 ```bash
-gh issue edit <ダッシュボード番号> --body-file {scratchpad}/dashboard-body.md
+gh api -X PATCH repos/{owner}/{repo}/issues/<ダッシュボード番号> -F body=@{scratchpad}/dashboard-body.md --jq .html_url
 ```
 
 ## Step 7: 完了報告

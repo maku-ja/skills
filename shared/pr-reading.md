@@ -26,9 +26,9 @@ PR の差分を、目的ごとに分けた読み手で読み、反証させる�
 最初の読みでは、対象のブランチに切り替える。
 
 ```bash
-gh pr checkout {PR番号}
-gh pr view {PR番号} --json title,body,baseRefName,headRefName,closingIssuesReferences
+gh api repos/{owner}/{repo}/pulls/{PR番号} --jq '{title, body, base: .base.ref, head: .head.ref, fork: (.head.repo.full_name != .base.repo.full_name)}'
 git fetch origin
+git switch {head のブランチ} && git merge --ff-only origin/{head のブランチ}
 ```
 
 変更ファイル一覧と差分ファイルを作る。`{N}` は読みの回で、1 から振る。
@@ -40,7 +40,8 @@ git diff --no-renames origin/{ベースブランチ}...HEAD -- . ':(exclude).thr
 cut -f2 .thread/{PR番号}/review/{N}-files.txt | cut -d/ -f1-2 | sort | uniq -c
 ```
 
-- `checkout` は省略しない。差分を `...HEAD` で引くので、HEAD が違うと対象ごと取り違える。未コミットの変更で切り替えられなければ、stash せずユーザーに聞く
+- 切り替えは省略しない。差分を `...HEAD` で引くので、HEAD が違うと対象ごと取り違える。未コミットの変更で切り替えられなければ、stash せずユーザーに聞く
+- fork からの PR（`fork` が `true`）と、head のブランチが削除された PR の head は、origin のブランチに無い。`git fetch origin pull/{PR番号}/head:pr-{PR番号}` で取り、`git switch pr-{PR番号}` で切り替える
 - `.thread/` は作業ログで、レビューの対象ではないので除く
 - `--stat` はパスを切り詰め、`gh pr view --json files` は 100 件で打ち切るので使わない
 - `--no-renames` を付ける。`R` の行は 1 行に 2 パスを持ち、一覧との照合を壊す
@@ -48,7 +49,7 @@ cut -f2 .thread/{PR番号}/review/{N}-files.txt | cut -d/ -f1-2 | sort | uniq -c
 
 ## 契約
 
-読み手を起こす前に、メインが `.thread/{PR番号}/review/contract.md` に書き出す。出典は PR 本文・紐づく Issue・spec（プロジェクトの仕様の置き場所はプロジェクトの指示（`AGENTS.md` / `CLAUDE.md`）に従う）。受け入れ条件ごとに、番号・出典・観測方法（`browser` / 自動テスト / コマンド出力）を付ける。UI がある変更では、対象のビューポートも書く。
+読み手を起こす前に、メインが `.thread/{PR番号}/review/contract.md` に書き出す。出典は PR 本文・PR が閉じる Issue（本文の `Closes #番号` などが指すもの）・spec（プロジェクトの仕様の置き場所はプロジェクトの指示（`AGENTS.md` / `CLAUDE.md`）に従う）。受け入れ条件ごとに、番号・出典・観測方法（`browser` / 自動テスト / コマンド出力）を付ける。UI がある変更では、対象のビューポートも書く。
 
 - spec・design が理由を添えて明示した設計判断（「X でなく Y にする。なぜなら」）も、出典付きで書く。ファイルパス・関数名・処理の手順のような実装の記述は、設計判断に含めない
 - spec・design が定めていない点は「未定」として書く

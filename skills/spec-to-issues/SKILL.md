@@ -28,7 +28,7 @@ Phase 3: ユーザー確認
   スライス一覧と割当を提示して承認を得る → 台帳をコミット
 
 Phase 4: Issue 起票
-  依存順に gh issue create（チェックリスト・依存・検証方法つき）
+  依存順に起票（チェックリスト・依存・検証方法つき）
 
 Phase 5: ダッシュボード生成・更新
   issue-dashboard スキルに委譲
@@ -39,11 +39,12 @@ Phase 6: 完了報告
 ## Phase 0: 準備
 
 - spec/ の成果物（`spec/scenario/`・`spec/domains/`・`spec/usecases/` 等）が存在するか確認する。なければ spec スキルで設計を先に作る必要があることをユーザーに伝える
-- `gh auth status` で GitHub CLI が使えるか確認する。使えなければ推測で進めず、ユーザーに確認する
+- `gh api repos/{owner}/{repo} --jq .full_name` でリポジトリを読めるか確認する。読めなければ推測で進めず、ユーザーに確認する
 - 既存のスライス Issue を探す。本文先頭の `<!-- spec-slice -->` マーカーで検出する
 
 ```bash
-gh issue list --state all --limit 200 --search "spec-slice" --json number,title,state,body
+gh api --paginate 'repos/{owner}/{repo}/issues?state=all&per_page=100' \
+  --jq '.[] | select((.pull_request | not) and (.body // "" | contains("<!-- spec-slice -->"))) | {number, title, state, body}'
 ```
 
 既存スライス Issue がある場合は**差分起票モード**になる（spec 改訂後の再実行を想定）。全スライスを作り直さず、台帳と既存 Issue のチェックリストを ID で突き合わせて差分だけを扱う:
@@ -129,7 +130,7 @@ Issue の起票は外向きの操作なので、起票前に一度だけスラ�
 
 ## Phase 4: Issue 起票
 
-依存順（依存先が先）に `gh issue create` で起票する。後続 Issue の本文に依存先の Issue 番号を書くため、起票のたびに採番を控える。
+依存順（依存先が先）に `gh api repos/{owner}/{repo}/issues -f title="{タイトル}" -F body=@{本文のファイル} --jq .number` で起票する。後続 Issue の本文に依存先の Issue 番号を書くため、起票のたびに採番を控える。
 
 本文フォーマット:
 

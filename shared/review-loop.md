@@ -172,7 +172,7 @@ Blocker・Warning がある場合:
 
 ### 後回しにする場合（defer、最終手段）
 
-どうしてもスコープ外でしか対応できない場合のみ、`gh issue create` で別 Issue を起票し、台帳に Issue 番号を記録する。
+どうしてもスコープ外でしか対応できない場合のみ、`gh api repos/{owner}/{repo}/issues -f title="{タイトル}" -F body=@{本文のファイル}` で別 Issue を起票し、台帳に Issue 番号を記録する。
 
 ### 設計判断の記録
 

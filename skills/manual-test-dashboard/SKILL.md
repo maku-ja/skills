@@ -54,7 +54,8 @@ disable-model-invocation: true
 open な Issue から、タイトルが `Manual Test Dashboard` のものを探す。
 
 ```bash
-gh issue list --state open --search "Manual Test Dashboard in:title" --json number,title,body
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select((.pull_request | not) and .title == "Manual Test Dashboard") | {number, title, body}'
 ```
 
 本文の先頭に `<!-- manual-test-dashboard -->` マーカーがあるかで最終確認する（同名タイトルの誤検出を避けるため）。見つかればその Issue 番号と現在の本文を控えて Step 3 へ。見つからなければ初期化（Step 2）へ。
@@ -72,7 +73,7 @@ spec/pages/ / spec/scenario/ / ルーティング定義 / プロジェクトの�
 設計した区分を下記フォーマットでダッシュボード Issue として新規作成する。本文は `{scratchpad}/dashboard-body.md` に書き出してから反映する。
 
 ```bash
-gh issue create --title "Manual Test Dashboard" --body-file {scratchpad}/dashboard-body.md
+gh api repos/{owner}/{repo}/issues -f title="Manual Test Dashboard" -F body=@{scratchpad}/dashboard-body.md --jq '.number, .html_url'
 ```
 
 初期化した実行では**探索まで進まない**。区分の切り方はローテーション全体の質を決めるので、まずユーザーに区分を確認してもらう。作成したダッシュボードの URL と区分一覧を報告して終了する。ユーザーが「初期化してそのまま1区分探索して」と明示した場合のみ Step 3 に続く。
@@ -283,7 +284,8 @@ timeout 90 bash -c 'for i in $(seq 1 30); do curl -s -o /dev/null -w "%{http_cod
 まず既存のオープン Issue を取得し、起票候補と突き合わせる。
 
 ```bash
-gh issue list --state open --limit 200 --json number,title,body,labels
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select(.pull_request | not) | {number, title, body, labels: [.labels[].name]}'
 ```
 
 同じ問題（同じ画面・同じ原因）を指す Issue が既にあれば**起票しない**。タイトルの一致ではなく内容で判断する。ダッシュボード各区分の「起票:」行も手がかりにする。重複でスキップしたものは完了報告に「既存 #N がカバー」と記録する。
@@ -291,9 +293,9 @@ gh issue list --state open --limit 200 --json number,title,body,labels
 再現確認済みの Critical / Warning を起票する。Info は起票しない（ノイズを避ける。ユーザーが「全部 Issue にして」と指定した場合はそれに従う）。独立して対応できる単位で 1 Issue とし、同じ原因から生じた複数画面の問題は 1 つにまとめる。
 
 ```bash
-gh issue create \
-  --title "[explore] {区分名}: {問題の概要}" \
-  --body "$(cat <<'EOF'
+gh api repos/{owner}/{repo}/issues \
+  -f title="[explore] {区分名}: {問題の概要}" \
+  -f body="$(cat <<'EOF'
 ## 概要
 manual-test-dashboard の探索的テスト（区分: {区分名} / チャーター: {チャーター}）で発見された問題。
 
@@ -315,13 +317,14 @@ manual-test-dashboard の探索的テスト（区分: {区分名} / チャータ
 - 探索レポート: {output_dir}/report.md
 EOF
 )" \
-  --label "manual-test-dashboard"
+  -f 'labels[]=manual-test-dashboard' \
+  --jq '.number, .html_url'
 ```
 
 `manual-test-dashboard` ラベルが存在しない場合は事前に作成する:
 
 ```bash
-gh label create manual-test-dashboard --description "manual-test-dashboard の探索的テストで発見された問題" --color "d93f0b"
+gh api repos/{owner}/{repo}/labels -f name=manual-test-dashboard -f description="manual-test-dashboard の探索的テストで発見された問題" -f color=d93f0b
 ```
 
 起票した Issue 一覧は `{output_dir}/issues.md` に記録する。
@@ -337,7 +340,7 @@ gh label create manual-test-dashboard --description "manual-test-dashboard の�
 5. それ以外の区分の定義・並び順には触れない。
 
 ```bash
-gh issue edit <ダッシュボード番号> --body-file {scratchpad}/dashboard-body.md
+gh api -X PATCH repos/{owner}/{repo}/issues/<ダッシュボード番号> -F body=@{scratchpad}/dashboard-body.md --jq .html_url
 ```
 
 ## Step 9: レポート・クリーンアップ・完了報告

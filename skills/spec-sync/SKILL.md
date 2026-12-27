@@ -125,14 +125,14 @@ spec ファイルを実装に合わせて更新する。更新はサブエージ
 
 ### 実装誤り・漏れ → Issue 起票
 
-`gh issue create` で Issue を起票する。関連する乖離はまとめて1つの Issue にしてよいが、レイヤーが異なる場合は分割する。
+Issue を起票する。関連する乖離はまとめて1つの Issue にしてよいが、レイヤーが異なる場合は分割する。
 
 Issue のフォーマット:
 
 ```bash
-gh issue create \
-  --title "[spec-sync] {レイヤー}: {乖離の概要}" \
-  --body "$(cat <<'EOF'
+gh api repos/{owner}/{repo}/issues \
+  -f title="[spec-sync] {レイヤー}: {乖離の概要}" \
+  -f body="$(cat <<'EOF'
 ## 概要
 spec-sync による照合で検出された実装の乖離。
 
@@ -150,12 +150,13 @@ spec-sync による照合で検出された実装の乖離。
 - spec: {関連する spec ファイルパス}
 EOF
 )" \
-  --label "spec-sync"
+  -f 'labels[]=spec-sync' \
+  --jq '.number, .html_url'
 ```
 
-`spec-sync` ラベルが存在しない場合は事前に `gh label create spec-sync --description "spec-sync で検出された乖離" --color "d4c5f9"` で作成する。
+`spec-sync` ラベルが存在しない場合は事前に `gh api repos/{owner}/{repo}/labels -f name=spec-sync -f description="spec-sync で検出された乖離" -f color=d4c5f9` で作成する。
 
-起票前に `gh issue list --label spec-sync` で既存の重複 Issue がないか確認する。
+起票前に `gh api --paginate 'repos/{owner}/{repo}/issues?state=open&labels=spec-sync&per_page=100' --jq '.[] | {number, title}'` で既存の重複 Issue がないか確認する。
 
 ## Phase 4: 結果報告
 

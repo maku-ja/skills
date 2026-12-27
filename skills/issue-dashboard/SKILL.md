@@ -35,7 +35,8 @@ disable-model-invocation: true
 open な Issue から、タイトルが `Issue Dashboard` のものを探す。
 
 ```bash
-gh issue list --state open --search "Issue Dashboard in:title" --json number,title,body
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select((.pull_request | not) and .title == "Issue Dashboard") | {number, title, body}'
 ```
 
 本文の先頭に `<!-- issue-dashboard -->` マーカーがあるかで最終確認する（同名タイトルの誤検出を避けるため）。見つかればその Issue 番号と現在の本文を控える。見つからなければ新規作成扱いにする。
@@ -43,7 +44,8 @@ gh issue list --state open --search "Issue Dashboard in:title" --json number,tit
 ## Step 2: 全オープン Issue とオープン PR の取得
 
 ```bash
-gh issue list --state open --limit 200 --json number,title,body,labels,milestone,assignees,url
+gh api --paginate 'repos/{owner}/{repo}/issues?state=open&per_page=100' \
+  --jq '.[] | select(.pull_request | not) | {number, title, body, labels: [.labels[].name], milestone: .milestone.title, due: .milestone.due_on, assignees: [.assignees[].login], url: .html_url}'
 ```
 
 ダッシュボード Issue 自身は分析対象から除く。本文は依存・カテゴリーの判断に使うので含める。取得できない場合（リポジトリ未指定・権限不足）はユーザーに確認する。推測で進めない。件数が多い（目安 30 件超）場合は Step 3 をサブエージェントで分担する（委譲方式は `shared/subagent-policy.md`。各サブエージェントには全 Issue の番号・タイトル一覧を渡し、依存先を正しく参照できるようにする）。
@@ -51,10 +53,11 @@ gh issue list --state open --limit 200 --json number,title,body,labels,milestone
 続けてオープンな PR も取得する。誰かが既に着手して PR を出している Issue を「作業中」と示すための材料で、ダッシュボードを見た人が二重着手を避けられるようにするのが狙い。
 
 ```bash
-gh pr list --state open --limit 200 --json number,title,headRefName,closingIssuesReferences
+gh api --paginate 'repos/{owner}/{repo}/pulls?state=open&per_page=100' \
+  --jq '.[] | {number, title, headRefName: .head.ref, closes: [.body // "" | scan("(?i)\\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\\s+#([0-9]+)") | .[0]]}'
 ```
 
-PR がどの Issue に紐づくかは 2 つの手がかりで判断する。`closingIssuesReferences` に並ぶ Issue 番号（PR が close 予定として明示的にリンクしている Issue）と、`headRefName` が `issue/{番号}/...` 形式のときのその番号。両者を合わせて「オープン PR が存在する Issue 番号」の集合を作る。
+PR がどの Issue に紐づくかは 2 つの手がかりで判断する。`closes` に並ぶ Issue 番号（PR 本文の `Closes #番号` などが指す Issue）と、`headRefName` が `issue/{番号}/...` 形式のときのその番号。両者を合わせて「オープン PR が存在する Issue 番号」の集合を作る。
 
 ## Step 3: 各 Issue の分析
 
@@ -153,13 +156,13 @@ Conflict #111 #112
 ユーザーが明示的に「整理し直して」と言った場合だけ、引き継がず全件フル解析で作り直す。
 
 ```bash
-gh issue edit <ダッシュボード番号> --body-file {scratchpad}/issue-body.md
+gh api -X PATCH repos/{owner}/{repo}/issues/<ダッシュボード番号> -F body=@{scratchpad}/issue-body.md --jq .html_url
 ```
 
 **なかった場合。** 新規作成する。
 
 ```bash
-gh issue create --title "Issue Dashboard" --body-file {scratchpad}/issue-body.md
+gh api repos/{owner}/{repo}/issues -f title="Issue Dashboard" -F body=@{scratchpad}/issue-body.md --jq '.number, .html_url'
 ```
 
 ## Step 6: 完了報告

@@ -144,14 +144,14 @@ Phase 5: 結果報告・後片付け
 
 ## Phase 4: Issue 起票
 
-**Critical 違反**を `gh issue create` で起票する。Warning / Info は起票せずレポートにとどめる（ノイズを避けるため）。ユーザーが「全部 Issue にして」等と指定した場合はそれに従う。
+**Critical 違反**を起票する。Warning / Info は起票せずレポートにとどめる（ノイズを避けるため）。ユーザーが「全部 Issue にして」等と指定した場合はそれに従う。
 
-関連する違反はまとめて1つの Issue にしてよいが、**レイヤーが異なる場合は分割**する（対応するスキル・担当が変わるため）。起票前に `gh issue list --label architecture-audit` で重複を確認する。
+関連する違反はまとめて1つの Issue にしてよいが、**レイヤーが異なる場合は分割**する（対応するスキル・担当が変わるため）。起票前に `gh api --paginate 'repos/{owner}/{repo}/issues?state=open&labels=architecture-audit&per_page=100' --jq '.[] | {number, title}'` で重複を確認する。
 
 ```bash
-gh issue create \
-  --title "[architecture-audit] {レイヤー}: {違反の概要}" \
-  --body "$(cat <<'EOF'
+gh api repos/{owner}/{repo}/issues \
+  -f title="[architecture-audit] {レイヤー}: {違反の概要}" \
+  -f body="$(cat <<'EOF'
 ## 概要
 architecture-audit による監査で検出されたアーキテクチャ違反。
 
@@ -170,13 +170,14 @@ architecture-audit による監査で検出されたアーキテクチャ違反�
 - 規約: {プロジェクトの指示 / spec の該当箇所}
 EOF
 )" \
-  --label "architecture-audit"
+  -f 'labels[]=architecture-audit' \
+  --jq '.number, .html_url'
 ```
 
 `architecture-audit` ラベルが存在しない場合は事前に作成する:
 
 ```bash
-gh label create architecture-audit --description "architecture-audit で検出されたアーキテクチャ違反" --color "c2e0c6"
+gh api repos/{owner}/{repo}/labels -f name=architecture-audit -f description="architecture-audit で検出されたアーキテクチャ違反" -f color=c2e0c6
 ```
 
 ## Phase 5: 結果報告・後片付け

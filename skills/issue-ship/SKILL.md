@@ -73,7 +73,7 @@ Production Ready とは、次の 2 つが成り立ち、それぞれを根拠で
 - 自動検証の実行結果。コマンドはプロジェクトの指示（`AGENTS.md` / `CLAUDE.md`） / `README` / `package.json` から取る。テストなど時間のかかる検証は、変更した箇所と届く箇所を守る部分だけを実行する
 - 非自明な設計判断があれば、その経緯を書いた `adr.md`
 - 対象の画面幅ごとの観測と、比べた既存画面
-- 観測した振る舞いごとの期待と実際、PR に添付した証跡（スクリーンショット、FAIL があればその録画）
+- 観測した振る舞いごとの期待と実際、PR に添付したスクリーンショット
 
 ## 独立した読み
 
@@ -193,15 +193,33 @@ Issue 単位の作業ログ。記録に書くのは、契約・根拠・判断�
 - `agent-browser --namespace {ns} close --all` を、最初の観測の前と、完了報告の前（Draft で止めるときも）に実行する
 - セッション名は用途ごとに使い回し、観測の周ごとに増やさない
 
+### GitHub の読み書き
+
+REST の `gh api` を使う。`gh pr`・`gh issue`・`gh repo`・`gh run` は、Claude Code のクラウドセッションでは 403 で断られる。
+
+- PR は `POST repos/{owner}/{repo}/pulls` に `-F draft=true` を渡して作る
+- PR 本文は `PATCH repos/{owner}/{repo}/pulls/{番号}` で書き換える
+- 本文はどちらも `-F body=@{ファイル}` で渡す
+- Draft と Ready for review の切り替えは REST に無いので、`gh pr ready`（Draft に戻すときは `--undo`）を使う
+- クラウドセッションでは、切り替えに `POST repos/{owner}/{repo}/pulls/{番号}/ccr/ready_for_review` と `POST repos/{owner}/{repo}/pulls/{番号}/ccr/convert_to_draft` を使う。この 2 つはクラウドセッションにだけある
+
 ### 証跡の添付
 
-`gh` 2.99.0 以上は `gh pr edit --body-file {本文} --attach {ファイル}` でローカルのメディアを PR に添付できる。`--attach` が無い `gh` では添付せず、その旨を PR に書く。
+証跡は PR に添付する。手段は `gh pr edit --attach` と PR の artifact の 2 つ。両方使えるなら、PR 本文に載る `--attach` を選ぶ。どちらも使えなければ、その旨を PR に書く。メディアはリポジトリにも `.thread/` にも置かない。
 
-- 本文中の同じパスの画像参照は URL に書き換わり、参照のない録画は本文末尾に付く
+`gh pr edit --body-file {本文} --attach {ファイル}` は、ローカルのメディアを PR 本文に載せる。`gh` 2.99.0 以上で使える。クラウドセッションではアップロードが断られる。
+
+- 本文中の同じパスの画像参照は URL に書き換わる
 - 1 ファイル 10 MB・1 回 50 ファイルまで
 - アップロードは一過性の `HTTP 500` で止まることがあり、失敗したファイルより前の分だけが本文に反映される。数ファイルずつ渡し、失敗したら本文を取り直して、参照がローカルパスのまま残っているファイルから渡し直す
 - ワークツリーに隔離されたセッションは、実行時に組み立てた値（変数・`find` の結果）を渡すコマンドを拒否する。`--attach` のパスはリテラルで並べる
-- メディアはリポジトリにも `.thread/` にも置かない
+
+artifact は、PR の Artifacts タブに HTML を載せる。`gh api -X PUT repos/{owner}/{repo}/pulls/{番号}/artifacts/{名前} -f type=embedded_html -F body=@{ファイル}` で送る。同じ名前で送ると上書きになる。
+
+- 画像は data URI の `<img>` で HTML に埋め込む
+- クラウドセッションでは 4.8 MB の HTML が断られる。1 つ 1.9 MB 以下にし、超える分は別の名前の artifact に分ける
+- PR 本文から `[{名前}](https://github.com/{owner}/{repo}/pull/{番号}/artifacts/{応答の number})` でリンクする
+- 閲覧者は GitHub の Feature preview で「Pull Request Artifacts」を有効にする必要がある。リンクにその旨を添える
 
 ### プロジェクトの指示
 

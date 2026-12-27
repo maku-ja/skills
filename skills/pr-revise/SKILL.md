@@ -100,7 +100,7 @@ issue-ship の「ユーザーに聞く場面」から「同名ブランチが既
 
 ## 環境の事実
 
-`gh pr view --json` はレビュースレッドを返さない。スレッドが解決済みかは、GraphQL の `pullRequest.reviewThreads` で取る。
+`gh pr view --json` はレビュースレッドを返さない。スレッドが解決済みかは、GraphQL の `pullRequest.reviewThreads` で取る。GraphQL が断られるクラウドセッションでは、`gh api repos/{owner}/{repo}/pulls/{番号}/ccr/review_threads` で取る。応答はスレッドごとの `resolved` と `comment_ids` で、コメントの本文を含まない。本文は `gh api --paginate repos/{owner}/{repo}/pulls/{番号}/comments` で取り、`id` を `comment_ids` と突き合わせる。
 
 ## 完了報告
 

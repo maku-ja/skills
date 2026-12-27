@@ -1,7 +1,6 @@
 ---
 name: spec
 description: "spec/idea.md の初期アイデアから、Implementation Ready な spec/ を作るスキル。ユーザー体験（シナリオ・画面構成）を起点に、ドメイン・ユースケース・テストケースまでを設計する。手順を定めず、完了の定義・独立した読み・不変条件・予算だけを定め、段取りはエージェントが決める。範囲の指定・途中再開にも対応する。起動条件: `/spec` の実行、スキル名の明示的な指定、他スキルからの委譲のみ。「設計して」「要件定義して」のような一般的な依頼や、spec/ があるという状況だけでは自動起動しない。上流成果物が既にある技術設計は spec-domain、既存 spec の改訂は spec-revise、UIデザインは design-flow を使う。ゼロからの設計は本スキル。"
-disable-model-invocation: true
 ---
 
 # Spec

@@ -1,7 +1,6 @@
 ---
 name: merge-gate
 description: "PR の差分を読み、人間が見ずに main へ入れてよい種類の変更か（auto / human）を理由付きで返すスキル。マージ・コメント・コードの変更はしない。起動条件: `/merge-gate` の実行、スキル名の明示的な指定、他スキルからの委譲のみ。「マージして」「マージできる？」のような依頼だけでは自動起動しない。"
-disable-model-invocation: true
 ---
 
 # Merge Gate

@@ -1,7 +1,6 @@
 ---
 name: spec-formal
 description: "spec/ の技術設計（domains / usecases / flows / testcases）から Quint の形式モデルを書き、モデル検査で spec の反例を探すスキル。集約をまたぐ不変条件・ライフサイクル・動的フロー・ポートの並行性と原子性のように、目で追いきれない性質を検査器の総当たりで確かめる。spec は直さず、反例を spec-revise に渡せる修正指示にまとめる。手順を定めず、完了の定義・独立した読み・不変条件・予算だけを定め、段取りはエージェントが決める。起動条件: `/spec-formal` の実行、スキル名の明示的な指定、他スキルからの委譲のみ。「形式検証して」「モデル検査して」のような一般的な依頼では自動起動しない。spec の作成は spec / spec-domain、反例を受けた改訂は spec-revise を使う。"
-disable-model-invocation: true
 ---
 
 # Spec Formal

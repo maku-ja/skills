@@ -26,7 +26,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 
 ## スキル
 
-ほとんどのスキルは `disable-model-invocation: true` で、`/spec` のようにコマンドで呼んだときだけ動く。モデルが自分で使うのは `issue-ship`・`pr-revise`・`issue-triage`・`issue-investigate`・`doc-style`・`markdown-style`・`comment-cleanup`・`maku-ja-help` だけ。
+どのスキルも、`/spec` のようなコマンドのほか、モデルやほかのスキルからも呼べる。description に「起動条件」を書いたスキルは、一般的な依頼だけでは自動起動せず、コマンド・スキル名の指定・ほかのスキルからの委譲などで動く。
 
 | 区分 | スキル |
 |---|---|
@@ -60,7 +60,7 @@ Claude では plugin としても入れられる。コマンドには `/maku-ja:
 ## 開発
 
 - スキル間で共有する原則と手順は `shared/` に置く。各スキルの `shared/` はそのコピーで、`scripts/sync.sh` が書く。直すのは `shared/` のほうだけ
-- `disable-model-invocation: true` のスキルには、Codex 向けに `agents/openai.yaml` を `scripts/sync.sh` が書く
+- `disable-model-invocation: true` を付けたスキルには、Codex 向けに `agents/openai.yaml` を `scripts/sync.sh` が書く
 - SKILL.md から共有ファイルを参照するときは、スキルのフォルダからの相対パス `shared/<file>.md`（スクリプトは `shared/<file>.sh`）で書く。ほかのスキルは `../<name>/SKILL.md` で参照する
 - 変更したら `scripts/sync.sh` を実行して結果もコミットする。CI は `scripts/sync.sh --check` で、コピーが古いと失敗する
 - `evals/` はスキルの評価に使った fixture と結果。スキルとしてはインストールされない

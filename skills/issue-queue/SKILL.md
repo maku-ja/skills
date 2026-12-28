@@ -1,7 +1,6 @@
 ---
 name: issue-queue
-description: "Issue を親セッションで次々に消化するスキル。順番・依存・並列・委譲は親が決め、各 Issue はサブエージェントの issue-ship が PR にし、条件がそろった PR をマージする。ユーザーが決めることと、人間を待つ PR の承認は、作業を進めながらチャットで求める。起動条件: `/issue-queue` の実行、スキル名の明示的な指定のみ。Issue の対応を頼まれただけでは自動起動しない。"
-disable-model-invocation: true
+description: "Issue を親セッションで次々に消化するスキル。順番・依存・並列・委譲は親が決め、各 Issue はサブエージェントの issue-ship が PR にし、条件がそろった PR をマージする。ユーザーが決めることと、人間を待つ PR の承認は、作業を進めながらチャットで求める。起動条件: `/issue-queue` の実行、スキル名の明示的な指定、他スキルからの委譲のみ。Issue の対応を頼まれただけでは自動起動しない。"
 ---
 
 # Issue Queue

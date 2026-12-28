@@ -1,7 +1,6 @@
 ---
 name: spec-prototype
-description: "spec/ の設計を、確かめたい形までプロトタイプとして実装する。spec-implement と同じ Manager Loop で進めるが、フェーズごとの独立した読みを省き、統合の読み 1 回で high の反例が無いことを確かめて受け入れる。本番品質への引き上げは、同じ成果に spec-implement を回して行う。起動条件: `/spec-prototype` の実行、スキル名の明示的な指定、またはこの方式での途中再開の指示のみ。"
-disable-model-invocation: true
+description: "spec/ の設計を、確かめたい形までプロトタイプとして実装する。spec-implement と同じ Manager Loop で進めるが、フェーズごとの独立した読みを省き、統合の読み 1 回で high の反例が無いことを確かめて受け入れる。本番品質への引き上げは、同じ成果に spec-implement を回して行う。起動条件: `/spec-prototype` の実行、スキル名の明示的な指定、他スキルからの委譲、またはこの方式での途中再開の指示のみ。"
 ---
 
 # Spec Prototype
